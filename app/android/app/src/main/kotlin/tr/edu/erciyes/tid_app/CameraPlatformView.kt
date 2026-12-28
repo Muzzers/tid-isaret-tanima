@@ -20,10 +20,11 @@ import java.util.concurrent.Executors
 class CameraViewFactory(
     private val owner: LifecycleOwner,
     private val events: () -> EventChannel.EventSink?,
-    private val onCreated: (CameraPlatformView?) -> Unit,
+    private val onCreated: (CameraPlatformView) -> Unit,
+    private val onDisposed: (CameraPlatformView) -> Unit,
 ) : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
     override fun create(context: Context, viewId: Int, args: Any?): PlatformView =
-        CameraPlatformView(context, owner, events, onCreated).also { onCreated(it) }
+        CameraPlatformView(context, owner, events, onDisposed).also { onCreated(it) }
 }
 
 /** CameraX onizleme + MediaPipe cikarimi + nokta kaplamasi. Kare akisi Dart'a gitmez, yalnizca ozet (FPS, el sayisi) gider. */
@@ -31,7 +32,7 @@ class CameraPlatformView(
     private val context: Context,
     private val owner: LifecycleOwner,
     private val events: () -> EventChannel.EventSink?,
-    private val onDisposed: (CameraPlatformView?) -> Unit,
+    private val onDisposed: (CameraPlatformView) -> Unit,
 ) : PlatformView {
     private val root = FrameLayout(context)
     private val preview = PreviewView(context).apply { implementationMode = PreviewView.ImplementationMode.COMPATIBLE }
@@ -41,6 +42,7 @@ class CameraPlatformView(
     private val recLock = Any()
     @Volatile private var recording = false
     private val rec = ArrayList<SignClassifier.Sample>()
+    private var lastRec: List<SignClassifier.Sample> = emptyList()  // gonullu testinde dosyaya yazilir
     private var classifier: SignClassifier? = null
     private val classifyExec = Executors.newSingleThreadExecutor()
     @Volatile private var continuous = false
@@ -56,6 +58,7 @@ class CameraPlatformView(
     private var convSum = 0L
     private var handSum = 0L
     private var poseSum = 0L
+    private var poseRuns = 0
 
     init {
         root.addView(preview, FrameLayout.LayoutParams(-1, -1))
@@ -75,7 +78,14 @@ class CameraPlatformView(
                         pl?.close()
                         pl = LandmarkPipeline(context, wantMode).also { pipeline = it }
                     }
-                    val f = pl.process(img)
+                    val f = try {
+                        pl.process(img)
+                    } catch (e: Exception) {
+                        // GPU bazi cihazlarda (or. emulator) kare islenirken hata veriyor: CPU'ya dus
+                        android.util.Log.w("TIDPIPE", "kare islenemedi (mod ${pl.mode}): ${e.message}")
+                        if (pl.mode != 0) wantMode = 0
+                        return@setAnalyzer
+                    }
                     if (recording) synchronized(recLock) {
                         rec.add(SignClassifier.Sample(f.hands.toTypedArray(), f.pose, f.width, f.height))
                     }
@@ -101,18 +111,30 @@ class CameraPlatformView(
 
     fun setContinuous(c: Boolean) { synchronized(recLock) { tracker.reset() }; continuous = c }
 
+    /**
+     * AUTSL kliplerinde el ilk kareden son kareye kadar gorunuyor; canli kayitta bastaki/sondaki elsiz
+     * kareler modelin gormedigi bir girdi. Kayit elin ilk ve son gorundugu kareye (+-1) kirpilir
+     * (ml/features.py el_gorunen_kisim gibi). 8 kareden kisa kalirsa kirpilmaz.
+     */
+    private fun kirp(frames: List<SignClassifier.Sample>): List<SignClassifier.Sample> {
+        val elVar = frames.indices.filter { i -> frames[i].hands.any { it != null } }
+        if (elVar.isEmpty()) return frames
+        val k = frames.subList(maxOf(elVar.first() - 1, 0), minOf(elVar.last() + 2, frames.size))
+        return if (k.size >= 8) k else frames
+    }
+
     /** Surekli modda bir segment kapaninca siniflandirir ve olay akisiyla Dart'a gonderir. */
     private fun classifySegment(frames: List<SignClassifier.Sample>) {
         classifyExec.execute {
             try {
                 val c = classifier ?: SignClassifier(context).also { classifier = it }
                 val t0 = System.nanoTime()
-                val top = c.classify(frames)
+                val top = c.classify(kirp(frames))  // surekli modda da elle kayittaki gibi kirp
                 android.util.Log.i("TIDSEG", "tahmin: " + top.joinToString(" | ") { "${it.name} %${(it.prob * 100).toInt()}" } + " (kare=${frames.size})")
                 val seg = mapOf(
                     "frames" to frames.size,
                     "ms" to (System.nanoTime() - t0) / 1_000_000,
-                    "top" to top.map { mapOf("name" to it.name, "p" to it.prob.toDouble()) },
+                    "top" to top.map { mapOf("name" to it.name, "p" to it.prob.toDouble(), "id" to it.index) },
                 )
                 ContextCompat.getMainExecutor(context).execute { events()?.success(mapOf("segment" to seg)) }
             } catch (e: Exception) {
@@ -133,24 +155,70 @@ class CameraPlatformView(
         }
         recording = false
         val frames = synchronized(recLock) { ArrayList(rec) }
+        lastRec = frames
         if (frames.size < 8) {
-            result.success(mapOf("error" to "Cok az kare (${frames.size}); isareti kamerada biraz daha uzun yapin."))
+            result.success(mapOf("error" to "Çok az kare (${frames.size}); işareti kamerada biraz daha uzun yapın."))
             return
         }
+        // El neredeyse hic gorunmediyse modele vermiyoruz: model "eller yok" girdilerinde de bazen
+        // yuksek guvenle bir kelime seciyor (ml/calibrate_threshold.py, negatif ornekler).
+        val handFrames = frames.count { f -> f.hands.any { it != null } }
+        if (handFrames < frames.size / 5) {
+            result.success(mapOf("error" to "El görünmedi. Ellerinizin kamerada göründüğünden emin olun."))
+            return
+        }
+        val kirpik = kirp(frames)
         classifyExec.execute {
             val reply: Map<String, Any> = try {
                 val c = classifier ?: SignClassifier(context).also { classifier = it }
                 val t0 = System.nanoTime()
-                val top = c.classify(frames)
+                val top = c.classify(kirpik)
                 mapOf(
                     "frames" to frames.size,
+                    "usedFrames" to kirpik.size,
+                    "handFrames" to handFrames,
                     "ms" to (System.nanoTime() - t0) / 1_000_000,
-                    "top" to top.map { mapOf("name" to it.name, "p" to it.prob.toDouble()) },
+                    "top" to top.map { mapOf("name" to it.name, "p" to it.prob.toDouble(), "id" to it.index) },
                 )
             } catch (e: Exception) {
                 mapOf("error" to "Siniflandirma hatasi: ${e.message}")
             }
             ContextCompat.getMainExecutor(context).execute { result.success(reply) }
+        }
+    }
+
+    /**
+     * Gonullu testi: son kaydedilen hareketi (yalnizca nokta koordinatlari, goruntu yok) ve tahmini
+     * JSON olarak uygulamanin dosya klasorune yazar. Bilgisayara almak icin:
+     *   adb pull /sdcard/Android/data/tr.edu.erciyes.tid_app/files/gonullu_testi
+     * Python tarafinda ml/live_analysis.py okur.
+     */
+    fun saveLast(info: Map<*, *>, result: MethodChannel.Result) {
+        val frames = lastRec
+        if (frames.isEmpty()) { result.success(null); return }
+        classifyExec.execute {
+            val path = try {
+                val dir = java.io.File(context.getExternalFilesDir(null), "gonullu_testi").apply { mkdirs() }
+                val who = (info["katilimci"] as? String ?: "anonim").replace(Regex("[^A-Za-z0-9_-]"), "_")
+                val oturum = (info["oturum"] as? String ?: "").ifEmpty { System.currentTimeMillis().toString() }
+                val deneme = (info["deneme"] as? Number)?.toInt() ?: 1
+                val ek = if (deneme > 1) "_d$deneme" else ""  // tekrar denemeler ilk kaydin uzerine yazmaz
+                val f = java.io.File(dir, "${who}_${oturum}_${info["sira"] ?: 0}$ek.json")
+                val js = org.json.JSONObject()
+                info.forEach { (k, v) -> js.put(k.toString(), org.json.JSONObject.wrap(v)) }
+                js.put("w", frames[0].w); js.put("h", frames[0].h); js.put("on_kamera", front)
+                val arr = org.json.JSONArray()
+                for (fr in frames) {
+                    val o = org.json.JSONObject()
+                    o.put("el", org.json.JSONArray(fr.hands.map { h -> h?.let { org.json.JSONArray(it.map(Float::toDouble)) } ?: org.json.JSONObject.NULL }))
+                    o.put("govde", fr.pose?.let { org.json.JSONArray(it.map(Float::toDouble)) } ?: org.json.JSONObject.NULL)
+                    arr.put(o)
+                }
+                js.put("kareler", arr)
+                f.writeText(js.toString())
+                f.absolutePath
+            } catch (e: Exception) { null }
+            ContextCompat.getMainExecutor(context).execute { result.success(path) }
         }
     }
 
@@ -163,7 +231,8 @@ class CameraPlatformView(
     }
 
     private fun report(f: LandmarkPipeline.Frame) {
-        frames++; inferSum += f.inferMs; convSum += f.convMs; handSum += f.handMs; poseSum += f.poseMs
+        frames++; inferSum += f.inferMs; convSum += f.convMs; handSum += f.handMs
+        if (f.poseRan) { poseSum += f.poseMs; poseRuns++ }
         val now = System.nanoTime()
         if (now - lastReport >= 500_000_000L) {
             val fps = frames * 1e9 / (now - lastReport)
@@ -173,10 +242,10 @@ class CameraPlatformView(
                 // MediaPipe'in ham etiketi (slot 0 = Left, slot 1 = Right); gercek elle karsilastirmak icin
                 "sides" to f.hands.withIndex().filter { it.value != null }.joinToString("+") { if (it.index == 0) "Left" else "Right" },
                 "w" to f.width, "h" to f.height, "front" to front, "recFrames" to synchronized(recLock) { rec.size }, "recording" to recording, "state" to (if (!continuous) "-" else if (tracker.inSegment) "isaret" else "bekliyor"), "delegate" to (pipeline?.delegate ?: "-"),
-                "convMs" to convSum.toDouble() / frames, "handMs" to handSum.toDouble() / frames, "poseMs" to poseSum.toDouble() / frames,
+                "convMs" to convSum.toDouble() / frames, "handMs" to handSum.toDouble() / frames, "poseMs" to poseSum.toDouble() / maxOf(poseRuns, 1),
             )
             ContextCompat.getMainExecutor(context).execute { events()?.success(msg) }
-            frames = 0; inferSum = 0; convSum = 0; handSum = 0; poseSum = 0; lastReport = now
+            frames = 0; inferSum = 0; convSum = 0; handSum = 0; poseSum = 0; poseRuns = 0; lastReport = now
         }
     }
 
@@ -184,10 +253,14 @@ class CameraPlatformView(
 
     override fun dispose() {
         provider?.unbindAll()
-        executor.execute { pipeline?.close() }
-        classifyExec.execute { classifier?.close() }
-        classifyExec.shutdown()
+        // classifyExec analiz yurutucusunun icinden kapatilir: o an islenen kare bir segment bitirirse
+        // gorevi kapanmis yurutucuye verip RejectedExecutionException ile cokmesin.
+        executor.execute {
+            pipeline?.close()
+            classifyExec.execute { classifier?.close() }
+            classifyExec.shutdown()
+        }
         executor.shutdown() // kuyruktaki close() calisir
-        onDisposed(null)
+        onDisposed(this)
     }
 }
