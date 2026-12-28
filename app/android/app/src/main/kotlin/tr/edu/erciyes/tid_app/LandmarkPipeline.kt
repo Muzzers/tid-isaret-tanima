@@ -30,6 +30,7 @@ class LandmarkPipeline(private val context: Context, val mode: Int) {
         val width: Int, val height: Int,
         val inferMs: Long,
         val convMs: Long, val handMs: Long, val poseMs: Long,
+        val poseRan: Boolean,            // bu karede poz modeli calisti mi
     )
 
     private val handExec = Executors.newSingleThreadExecutor()
@@ -134,13 +135,14 @@ class LandmarkPipeline(private val context: Context, val mode: Int) {
         val (hands, handMs) = handF.get()
         val (poseArr, poseMs) = poseF?.get()?.also { lastPose = it.first } ?: Pair(lastPose, 0L)
         val total = (System.nanoTime() - t0) / 1_000_000
-        return Frame(hands, poseArr, upright.width, upright.height, total, (tConv - t0) / 1_000_000, handMs, poseMs)
+        return Frame(hands, poseArr, upright.width, upright.height, total, (tConv - t0) / 1_000_000, handMs, poseMs, runPose)
     }
 
     companion object { const val POSE_EVERY = 2L }
 
     fun close() {
-        handExec.submit { hand.close() }.get(); poseExec.submit { pose.close() }.get()
+        // hata vermis bir grafigin close() cagrisi da firlatiyor; CPU'ya gecis bunun yuzunden cokmesin
+        handExec.submit { runCatching { hand.close() } }.get(); poseExec.submit { runCatching { pose.close() } }.get()
         handExec.shutdown(); poseExec.shutdown()
     }
 }

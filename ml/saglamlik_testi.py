@@ -1,7 +1,11 @@
 """Canli kullanimdaki farklari AUTSL test kumesinde taklit edip modelin dogrulugunu olcer.
 
 Kayitli veride %90 olan model telefonda cok daha kotu calisiyor. Telefon kaydi gelmeden hangi farkin
-ne kadar zarar verdigini gormek icin test videolarina tek tek bozulma uygulanir:
+ne kadar zarar verdigini gormek icin videolara tek tek bozulma uygulanir.
+
+Varsayilan kume val'dir: artirma ve model secimi buradaki sayilara bakilarak yapilmali, test kumesi
+yalnizca en sonda (--split test). Sonuclar TAKLIT EDILMIS bozulmadir, canli dogruluk degildir; ayni
+bozulmalar --saglam artirmasinda da kullanildigi icin iyimser okunmalidir.
 
   ayna         : goruntu aynali (AUTSL aynali, telefon aynasiz)
   asagidan     : kamera asagidan bakiyor -> dikey mesafeler kisalir (y * 0.75)
@@ -103,12 +107,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--models", default="cnn_transformer_asl_ayna_s0")
     ap.add_argument("--kosullar", default=",".join(KOSULLAR))
-    ap.add_argument("--limit", type=int, default=0, help="test kumesinden ilk N video (hizli deneme)")
+    ap.add_argument("--split", default="val", choices=["val", "test"])
+    ap.add_argument("--limit", type=int, default=0, help="kumeden ilk N video (hizli deneme)")
     a = ap.parse_args()
 
     ham, y = [], []
-    for name, lab in csv.reader(open(ROOT / "data" / "archive (1)" / "test_labels.csv")):
-        f = ROOT / "data" / "keypoints" / "test" / f"{name}.npz"
+    for name, lab in csv.reader(open(ROOT / "data" / "archive (1)" / f"{a.split}_labels.csv")):
+        f = ROOT / "data" / "keypoints" / a.split / f"{name}.npz"
         if f.exists():
             ham.append(normalize(dict(np.load(f))))
             y.append(int(lab))
@@ -122,7 +127,7 @@ def main():
         girdiler[ad] = np.stack([to_vec(*fix_length(*boz(ad, *x, rng))) for x in ham])
 
     modeller = [(ad, *load_checkpoint(ad)) for ad in a.models.split(",")]
-    print(f"{'kosul':<14}" + "".join(f"{m[0][-22:]:>24}" for m in modeller) + f"   ({len(y)} test videosu)")
+    print(f"{'kosul':<14}" + "".join(f"{m[0][-22:]:>24}" for m in modeller) + f"   ({len(y)} {a.split} videosu)")
     for ad in kosullar:
         satir = f"{ad:<14}"
         for _, model, ck in modeller:

@@ -86,6 +86,8 @@ def main():
     kayitlar = []
     for f in dosyalar:
         r, d = kayit_oku(f)
+        if r.get("deneme", 1) > 1:  # tekrar denemeler olcume girmez (uygulamadaki ozetle ayni)
+            continue
         d = el_gorunen_kisim(d, pay=1, en_az=8) or d  # uygulamadaki gibi: elin ilk-son goruldugu kareye kirp
         kayitlar.append((f, r, d))
         out = Path(a.npz) / r.get("katilimci", "anonim")

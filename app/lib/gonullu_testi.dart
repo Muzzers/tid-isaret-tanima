@@ -35,6 +35,8 @@ class _GonulluTestiState extends State<GonulluTesti> {
   bool _kayitta = false;
   bool _bekliyor = false;
   List<Tahmin>? _son;
+  List<Tahmin>? _ilk; // bu isaretteki ilk deneme: olcume yalnizca bu girer
+  int _deneme = 0;
   String? _hata;
   String _oturum = '';
 
@@ -52,6 +54,8 @@ class _GonulluTestiState extends State<GonulluTesti> {
     setState(() {
       _i = 0;
       _son = null;
+      _ilk = null;
+      _deneme = 0;
     });
   }
 
@@ -77,9 +81,11 @@ class _GonulluTestiState extends State<GonulluTesti> {
         _hata = '${r?['error'] ?? 'Kayıt alınamadı'}';
       } else {
         _son = (r['top'] as List).map((e) => Tahmin(e as Map)).toList();
+        _ilk ??= _son;
+        _deneme++;
       }
     });
-    // Kayit "Bitir"de hemen yazilir; ekrandan cikilsa da kaybolmaz. Yeniden kayit ayni dosyanin uzerine yazar.
+    // Kayit "Bitir"de hemen yazilir; ekrandan cikilsa da kaybolmaz. Her deneme ayri dosyaya gider.
     if (_son != null) await _kaydet(_sira[_i], _son!);
   }
 
@@ -87,6 +93,7 @@ class _GonulluTestiState extends State<GonulluTesti> {
         'katilimci': _kod.text.trim(),
         'oturum': _oturum,
         'sira': _i + 1,
+        'deneme': _deneme,
         'hedef_id': hedef,
         'hedef_ad': durum.isaretler[hedef],
         'tahmin': [for (final x in t) {'id': x.id, 'ad': x.ad, 'p': x.p}],
@@ -96,11 +103,12 @@ class _GonulluTestiState extends State<GonulluTesti> {
 
   Future<void> _sonraki() async {
     final hedef = _sira[_i];
-    final t = _son!;
-    _denemeler.add(_Deneme(hedef, t));
+    _denemeler.add(_Deneme(hedef, _ilk!));
     setState(() {
       _i++;
       _son = null;
+      _ilk = null;
+      _deneme = 0;
       _hata = null;
     });
   }
@@ -188,6 +196,7 @@ class _GonulluTestiState extends State<GonulluTesti> {
                     color: son.first.id == hedef ? Colors.green.shade700 : tema.colorScheme.error),
               ),
               Text('Diğer adaylar: ${son.skip(1).map((t) => '${t.ad} ${t.yuzde}').join(', ')}'),
+              if (_deneme > 1) const Text('Tekrar denemeler alıştırma sayılır; sonuca ilk deneme girer.'),
               const SizedBox(height: 8),
             ],
             Row(children: [

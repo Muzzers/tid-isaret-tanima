@@ -58,6 +58,7 @@ class CameraPlatformView(
     private var convSum = 0L
     private var handSum = 0L
     private var poseSum = 0L
+    private var poseRuns = 0
 
     init {
         root.addView(preview, FrameLayout.LayoutParams(-1, -1))
@@ -77,7 +78,14 @@ class CameraPlatformView(
                         pl?.close()
                         pl = LandmarkPipeline(context, wantMode).also { pipeline = it }
                     }
-                    val f = pl.process(img)
+                    val f = try {
+                        pl.process(img)
+                    } catch (e: Exception) {
+                        // GPU bazi cihazlarda (or. emulator) kare islenirken hata veriyor: CPU'ya dus
+                        android.util.Log.w("TIDPIPE", "kare islenemedi (mod ${pl.mode}): ${e.message}")
+                        if (pl.mode != 0) wantMode = 0
+                        return@setAnalyzer
+                    }
                     if (recording) synchronized(recLock) {
                         rec.add(SignClassifier.Sample(f.hands.toTypedArray(), f.pose, f.width, f.height))
                     }
@@ -103,13 +111,25 @@ class CameraPlatformView(
 
     fun setContinuous(c: Boolean) { synchronized(recLock) { tracker.reset() }; continuous = c }
 
+    /**
+     * AUTSL kliplerinde el ilk kareden son kareye kadar gorunuyor; canli kayitta bastaki/sondaki elsiz
+     * kareler modelin gormedigi bir girdi. Kayit elin ilk ve son gorundugu kareye (+-1) kirpilir
+     * (ml/features.py el_gorunen_kisim gibi). 8 kareden kisa kalirsa kirpilmaz.
+     */
+    private fun kirp(frames: List<SignClassifier.Sample>): List<SignClassifier.Sample> {
+        val elVar = frames.indices.filter { i -> frames[i].hands.any { it != null } }
+        if (elVar.isEmpty()) return frames
+        val k = frames.subList(maxOf(elVar.first() - 1, 0), minOf(elVar.last() + 2, frames.size))
+        return if (k.size >= 8) k else frames
+    }
+
     /** Surekli modda bir segment kapaninca siniflandirir ve olay akisiyla Dart'a gonderir. */
     private fun classifySegment(frames: List<SignClassifier.Sample>) {
         classifyExec.execute {
             try {
                 val c = classifier ?: SignClassifier(context).also { classifier = it }
                 val t0 = System.nanoTime()
-                val top = c.classify(frames)
+                val top = c.classify(kirp(frames))  // surekli modda da elle kayittaki gibi kirp
                 android.util.Log.i("TIDSEG", "tahmin: " + top.joinToString(" | ") { "${it.name} %${(it.prob * 100).toInt()}" } + " (kare=${frames.size})")
                 val seg = mapOf(
                     "frames" to frames.size,
@@ -147,19 +167,15 @@ class CameraPlatformView(
             result.success(mapOf("error" to "El görünmedi. Ellerinizin kamerada göründüğünden emin olun."))
             return
         }
-        // AUTSL kliplerinde el ilk kareden son kareye kadar gorunuyor; canli kayitta dugmeye basma ile
-        // isarete baslama arasindaki elsiz kareler modelin gormedigi bir girdi. Kayit elin ilk ve son
-        // gorundugu kareye (+-1) kirpilir (ml/features.py el_gorunen_kisim ile ayni).
-        val elVar = frames.indices.filter { i -> frames[i].hands.any { it != null } }
-        val kirpik = frames.subList(maxOf(elVar.first() - 1, 0), minOf(elVar.last() + 2, frames.size))
+        val kirpik = kirp(frames)
         classifyExec.execute {
             val reply: Map<String, Any> = try {
                 val c = classifier ?: SignClassifier(context).also { classifier = it }
                 val t0 = System.nanoTime()
-                val top = c.classify(if (kirpik.size >= 8) kirpik else frames)
+                val top = c.classify(kirpik)
                 mapOf(
                     "frames" to frames.size,
-                    "usedFrames" to (if (kirpik.size >= 8) kirpik.size else frames.size),
+                    "usedFrames" to kirpik.size,
                     "handFrames" to handFrames,
                     "ms" to (System.nanoTime() - t0) / 1_000_000,
                     "top" to top.map { mapOf("name" to it.name, "p" to it.prob.toDouble(), "id" to it.index) },
@@ -185,7 +201,9 @@ class CameraPlatformView(
                 val dir = java.io.File(context.getExternalFilesDir(null), "gonullu_testi").apply { mkdirs() }
                 val who = (info["katilimci"] as? String ?: "anonim").replace(Regex("[^A-Za-z0-9_-]"), "_")
                 val oturum = (info["oturum"] as? String ?: "").ifEmpty { System.currentTimeMillis().toString() }
-                val f = java.io.File(dir, "${who}_${oturum}_${info["sira"] ?: 0}.json")
+                val deneme = (info["deneme"] as? Number)?.toInt() ?: 1
+                val ek = if (deneme > 1) "_d$deneme" else ""  // tekrar denemeler ilk kaydin uzerine yazmaz
+                val f = java.io.File(dir, "${who}_${oturum}_${info["sira"] ?: 0}$ek.json")
                 val js = org.json.JSONObject()
                 info.forEach { (k, v) -> js.put(k.toString(), org.json.JSONObject.wrap(v)) }
                 js.put("w", frames[0].w); js.put("h", frames[0].h); js.put("on_kamera", front)
@@ -213,7 +231,8 @@ class CameraPlatformView(
     }
 
     private fun report(f: LandmarkPipeline.Frame) {
-        frames++; inferSum += f.inferMs; convSum += f.convMs; handSum += f.handMs; poseSum += f.poseMs
+        frames++; inferSum += f.inferMs; convSum += f.convMs; handSum += f.handMs
+        if (f.poseRan) { poseSum += f.poseMs; poseRuns++ }
         val now = System.nanoTime()
         if (now - lastReport >= 500_000_000L) {
             val fps = frames * 1e9 / (now - lastReport)
@@ -223,10 +242,10 @@ class CameraPlatformView(
                 // MediaPipe'in ham etiketi (slot 0 = Left, slot 1 = Right); gercek elle karsilastirmak icin
                 "sides" to f.hands.withIndex().filter { it.value != null }.joinToString("+") { if (it.index == 0) "Left" else "Right" },
                 "w" to f.width, "h" to f.height, "front" to front, "recFrames" to synchronized(recLock) { rec.size }, "recording" to recording, "state" to (if (!continuous) "-" else if (tracker.inSegment) "isaret" else "bekliyor"), "delegate" to (pipeline?.delegate ?: "-"),
-                "convMs" to convSum.toDouble() / frames, "handMs" to handSum.toDouble() / frames, "poseMs" to poseSum.toDouble() / frames,
+                "convMs" to convSum.toDouble() / frames, "handMs" to handSum.toDouble() / frames, "poseMs" to poseSum.toDouble() / maxOf(poseRuns, 1),
             )
             ContextCompat.getMainExecutor(context).execute { events()?.success(msg) }
-            frames = 0; inferSum = 0; convSum = 0; handSum = 0; poseSum = 0; lastReport = now
+            frames = 0; inferSum = 0; convSum = 0; handSum = 0; poseSum = 0; poseRuns = 0; lastReport = now
         }
     }
 
@@ -234,9 +253,13 @@ class CameraPlatformView(
 
     override fun dispose() {
         provider?.unbindAll()
-        executor.execute { pipeline?.close() }
-        classifyExec.execute { classifier?.close() }
-        classifyExec.shutdown()
+        // classifyExec analiz yurutucusunun icinden kapatilir: o an islenen kare bir segment bitirirse
+        // gorevi kapanmis yurutucuye verip RejectedExecutionException ile cokmesin.
+        executor.execute {
+            pipeline?.close()
+            classifyExec.execute { classifier?.close() }
+            classifyExec.shutdown()
+        }
         executor.shutdown() // kuyruktaki close() calisir
         onDisposed(this)
     }

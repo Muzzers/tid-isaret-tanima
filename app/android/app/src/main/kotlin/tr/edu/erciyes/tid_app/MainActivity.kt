@@ -18,6 +18,7 @@ class MainActivity : FlutterActivity() {
     private var cameraView: CameraPlatformView? = null
     private var tts: android.speech.tts.TextToSpeech? = null
     private var ttsReady = false
+    private val pendingSpeak = mutableListOf<Pair<String, MethodChannel.Result>>()  // motor hazirlanirken bekleyenler
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -141,18 +142,22 @@ class MainActivity : FlutterActivity() {
 
     /** Metni cihazin Turkce ses motoruyla okur (internet gerekmez; ses paketi yuklu olmalidir). */
     private fun speak(text: String, result: MethodChannel.Result) {
-        val say = {
-            val ok = ttsReady && tts!!.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "tid") ==
-                android.speech.tts.TextToSpeech.SUCCESS
-            result.success(ok)
-        }
-        if (tts != null) { say(); return }
+        if (ttsReady) { result.success(say(text)); return }
+        pendingSpeak.add(text to result)
+        if (tts != null) return  // motor hazirlaniyor, sonuc hazir olunca donecek
         tts = android.speech.tts.TextToSpeech(this) { status ->
-            ttsReady = status == android.speech.tts.TextToSpeech.SUCCESS &&
-                tts!!.setLanguage(java.util.Locale.forLanguageTag("tr-TR")) >= android.speech.tts.TextToSpeech.LANG_AVAILABLE
-            runOnUiThread { say() }
+            runOnUiThread {
+                ttsReady = status == android.speech.tts.TextToSpeech.SUCCESS &&
+                    tts!!.setLanguage(java.util.Locale.forLanguageTag("tr-TR")) >= android.speech.tts.TextToSpeech.LANG_AVAILABLE
+                pendingSpeak.forEach { (t, r) -> r.success(ttsReady && say(t)) }
+                pendingSpeak.clear()
+                if (!ttsReady) { tts?.shutdown(); tts = null }  // ses paketi sonradan yuklenirse yeniden dene
+            }
         }
     }
+
+    private fun say(text: String) =
+        tts!!.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "tid") == android.speech.tts.TextToSpeech.SUCCESS
 
     override fun onDestroy() {
         tts?.shutdown()

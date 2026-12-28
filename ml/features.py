@@ -8,7 +8,6 @@ import csv
 from pathlib import Path
 
 import numpy as np
-import torch
 
 ROOT = Path(__file__).resolve().parent.parent
 T_FIXED = 64
@@ -99,7 +98,7 @@ def load_asl_citizen(split, label_map, root=ROOT / "data" / "asl_citizen"):
 
 def el_gorunen_kisim(d, pay=2, en_az=6):
     """Web kamerasi kayitlarinda eller isaret disinda kadrajin altinda kaliyor; videoyu elin ilk ve son
-    gorundugu kareye (+- pay) kirpar. Telefondaki SegmentTracker da isareti boyle ayiriyor."""
+    gorundugu kareye (+- pay) kirpar. Telefonda CameraPlatformView.kirp ayni seyi yapar."""
     var = np.where(d["hand_ok"].any(1))[0]
     if len(var) == 0:
         return None
@@ -174,6 +173,8 @@ def augment(hands, pose, hok, rng, ayna=False, saglam=False):
 
 
 def batches(X, y, bs, rng, train, ayna=False, saglam=False):
+    import torch  # yalnizca burada gerekli; numpy kismi ml/.venv-convert'te de calissin
+
     order = rng.permutation(len(X)) if train else np.arange(len(X))
     for i in range(0, len(X), bs):
         ids = order[i : i + bs]
