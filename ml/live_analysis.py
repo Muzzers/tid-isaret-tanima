@@ -27,7 +27,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from features import ROOT, el_gorunen_kisim, fix_length, load_sign_names, normalize, to_vec
+from features import ROOT, beklemeyi_kes, el_gorunen_kisim, fix_length, load_sign_names, normalize, to_vec
 from models import load_checkpoint
 
 
@@ -114,6 +114,7 @@ def main():
         if r.get("deneme", 1) > 1:  # tekrar denemeler olcume girmez (uygulamadaki ozetle ayni)
             continue
         d = el_gorunen_kisim(d, pay=1, en_az=8) or d  # uygulamadaki gibi: elin ilk-son goruldugu kareye kirp
+        d = beklemeyi_kes(d)
         kayitlar.append((f, r, d))
         out = Path(a.npz) / r.get("katilimci", "anonim")
         out.mkdir(parents=True, exist_ok=True)

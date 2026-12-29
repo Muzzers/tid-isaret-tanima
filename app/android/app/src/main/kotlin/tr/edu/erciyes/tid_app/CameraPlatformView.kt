@@ -213,11 +213,12 @@ class CameraPlatformView(
             } else try {
                 val c = classifier ?: SignClassifier(context).also { classifier = it }
                 val t0 = System.nanoTime()
-                val probs = c.probabilities(kirpik)
+                val isaret = c.beklemeyiKes(kirpik)
+                val probs = c.probabilities(isaret)
                 val top = c.top(probs)
                 mapOf(
                     "frames" to frames.size,
-                    "usedFrames" to kirpik.size,
+                    "usedFrames" to isaret.size,
                     "handFrames" to handFrames,
                     "ms" to (System.nanoTime() - t0) / 1_000_000,
                     "top" to top.map { mapOf("name" to it.name, "p" to it.prob.toDouble(), "id" to it.index) },

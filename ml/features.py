@@ -108,6 +108,33 @@ def el_gorunen_kisim(d, pay=2, en_az=6):
     return {k: v[a:b] for k, v in d.items()}
 
 
+def beklemeyi_kes(d, hareket=0.065, pay=0.15, en_az=8):
+    """Isaretten once ve sonra ellerin hareketsiz bekledigi kareleri atar (SignClassifier.beklemeyiKes ile ayni).
+    Bir kare, el hareket ediyorsa ya da dinlendigi yerden yukaridaysa isarete aittir. Dinlenme yeri kaydin
+    basindan ve sonundan olculur; boylece masada duran el de bekliyor sayilir."""
+    hands, _, hok = normalize(d)
+    t = len(hands)
+    if t < 2 * en_az:
+        return d
+    bilek, var = hands[:, :, 0], hok > 0.5
+    n = max(3, t // 10)
+    isaret = np.zeros(t, bool)
+    for s in range(2):
+        yol = np.linalg.norm(np.diff(bilek[:, s], axis=0), axis=1)
+        isaret[1:] |= (yol > hareket) & var[1:, s] & var[:-1, s]
+        y = bilek[var[:, s], s, 1]
+        if len(y) >= 3:
+            dinlenme = max(np.median(y[:n]), np.median(y[-n:]))
+            isaret |= var[:, s] & (bilek[:, s, 1] < min(1.05, max(0.6, dinlenme - pay)))
+    kareler = np.where(isaret)[0]
+    if len(kareler) < en_az:
+        return d
+    a, b = kareler[0] - 3, min(kareler[-1] + 4, t)
+    a = 0 if a < en_az else a  # kisa bekleme zarar vermiyor
+    b = t if t - b < en_az else b
+    return {k: v[a:b] for k, v in d.items()} if b - a >= en_az else d
+
+
 def aynala(hands, pose, hok):
     """Ayna goruntusu (normalize edilmis koordinatlarda): x -> -x, sol/sag el ve govde noktalari yer
     degistirir. Solak isaretci isareti zaten ayna goruntusuyle yapar; anlam degismez. AUTSL videolari

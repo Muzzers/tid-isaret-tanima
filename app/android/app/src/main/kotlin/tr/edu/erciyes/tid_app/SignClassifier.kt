@@ -7,6 +7,7 @@ import java.nio.MappedByteBuffer
 import java.nio.channels.FileChannel
 import kotlin.math.exp
 import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
@@ -104,6 +105,42 @@ class SignClassifier(context: Context) {
     }
 
     /**
+     * Isaretten once ve sonra ellerin hareketsiz bekledigi kareleri atar (ml/features.py beklemeyi_kes ile ayni).
+     * Bir kare, el hareket ediyorsa ya da dinlendigi yerden yukaridaysa isarete aittir. Dinlenme yeri kaydin
+     * basindan ve sonundan olculur; boylece masada duran el de bekliyor sayilir.
+     */
+    fun beklemeyiKes(frames: List<Sample>): List<Sample> {
+        if (frames.size < 2 * EN_AZ_KARE) return frames
+        val p = points(frames)
+        val n = max(3, frames.size / 10)
+        val isaret = BooleanArray(frames.size)
+        for (s in 0 until 2) {
+            val gorunen = frames.indices.filter { p.hok[it][s] > 0.5f }
+            fun x(i: Int) = (p.hands[i][s * 42] - p.center[i][0]) / p.scale[i]
+            fun y(i: Int) = (p.hands[i][s * 42 + 1] - p.center[i][1]) / p.scale[i]
+            for ((a, b) in gorunen.zipWithNext()) {
+                if (b == a + 1 && hypot(x(b) - x(a), y(b) - y(a)) > HAREKET) isaret[b] = true
+            }
+            if (gorunen.size < 3) continue
+            val dinlenme = max(ortanca(gorunen.take(n).map(::y)), ortanca(gorunen.takeLast(n).map(::y)))
+            val sinir = min(EN_ALT, max(EN_UST, dinlenme - PAY))
+            for (i in gorunen) if (y(i) < sinir) isaret[i] = true
+        }
+        val kareler = frames.indices.filter { isaret[it] }
+        if (kareler.size < EN_AZ_KARE) return frames
+        var bas = kareler.first() - 3
+        var son = min(kareler.last() + 4, frames.size)
+        if (bas < EN_AZ_KARE) bas = 0  // kisa bekleme zarar vermiyor
+        if (frames.size - son < EN_AZ_KARE) son = frames.size
+        return if (son - bas >= EN_AZ_KARE) frames.subList(bas, son) else frames
+    }
+
+    private fun ortanca(v: List<Float>): Float {
+        val s = v.sorted()
+        return if (s.size % 2 == 1) s[s.size / 2] else (s[s.size / 2 - 1] + s[s.size / 2]) / 2
+    }
+
+    /**
      * Butun kelimelerin olasiliklari. Modelin 227. ciktisi varsa "tek bir isaret degil" demektir; o pay
      * kelimelere dagitilmaz, bu yuzden toplam 1'den kucuk olabilir.
      */
@@ -145,4 +182,12 @@ class SignClassifier(context: Context) {
     }
 
     fun close() = interpreter.close()
+
+    private companion object {
+        const val EN_AZ_KARE = 8
+        const val HAREKET = 0.065f  // iki kare arasinda bilegin aldigi yol; butun uzunluklar omuz genisligi cinsinden
+        const val PAY = 0.15f       // el, dinlendigi yerden bu kadar yukselince isaret baslamis sayilir
+        const val EN_ALT = 1.05f    // sinirin omuzlardan asagi en cok ve en az uzakligi
+        const val EN_UST = 0.6f
+    }
 }
