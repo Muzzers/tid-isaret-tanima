@@ -12,6 +12,7 @@ kanaldan konuşur: `tid/control` (komutlar) ve `tid/landmarks` (hız özeti, tan
 | `lib/gonullu_testi.dart` | gönüllü testi |
 | `LandmarkPipeline.kt` | el ve gövde noktalarının çıkarılması |
 | `SignClassifier.kt` | ön işleme ve model; `ml/features.py` ile aynı sonucu vermeli |
+| `Durus.kt` | kişi kameraya göre uygun yerde mi ("geri çekilin" uyarısı) |
 | `SegmentTracker.kt`, `OtoBitis.kt` | sürekli modda ve gönüllü testinde kaydın başı ve sonu |
 
 Derleme: [../README.md](../README.md).

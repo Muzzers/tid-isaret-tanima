@@ -289,9 +289,12 @@ class CameraPlatformView(
                 "hands" to f.hands.count { it != null }, "pose" to (f.pose != null),
                 // MediaPipe'in ham etiketi (slot 0 = Left, slot 1 = Right); gercek elle karsilastirmak icin
                 "sides" to f.hands.withIndex().filter { it.value != null }.joinToString("+") { if (it.index == 0) "Left" else "Right" },
-                "w" to f.width, "h" to f.height, "front" to front, "recFrames" to synchronized(recLock) { rec.size }, "recording" to recording, "state" to (if (!continuous) "-" else if (tracker.inSegment) "isaret" else "bekliyor"), "delegate" to (pipeline?.delegate ?: "-"),
+                "w" to f.width, "h" to f.height, "front" to front, "durus" to Durus.bak(f.pose, f.width, f.height), "recFrames" to synchronized(recLock) { rec.size }, "recording" to recording, "state" to (if (!continuous) "-" else if (tracker.inSegment) "isaret" else "bekliyor"), "delegate" to (pipeline?.delegate ?: "-"),
                 "convMs" to convSum.toDouble() / frames, "handMs" to handSum.toDouble() / frames, "poseMs" to poseSum.toDouble() / maxOf(poseRuns, 1),
             )
+            // Hiz olcumu icin: adb logcat -s TIDHIZ
+            android.util.Log.i("TIDHIZ", "%.1f fps, cikarim %.0f ms, el %.0f ms, govde %.0f ms, donusum %.0f ms, %s el, %s".format(
+                java.util.Locale.ROOT, fps, msg["inferMs"], msg["handMs"], msg["poseMs"], msg["convMs"], msg["hands"], msg["delegate"]))
             ContextCompat.getMainExecutor(context).execute { events()?.success(msg) }
             frames = 0; inferSum = 0; convSum = 0; handSum = 0; poseSum = 0; poseRuns = 0; lastReport = now
         }

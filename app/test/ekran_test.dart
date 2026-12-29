@@ -252,6 +252,21 @@ void main() {
     expect(cagrilar.last, 'setContinuous:true');
   });
 
+  testWidgets('kameraya fazla yakinken uyari cikar, duzelince kaybolur', (t) async {
+    await ac(t);
+    Future<void> gonder(String durus) async {
+      final olay = const StandardMethodCodec().encodeSuccessEnvelope({'fps': 10.0, 'hands': 2, 'durus': durus});
+      await b.defaultBinaryMessenger.handlePlatformMessage('tid/landmarks', olay, (_) {});
+      await t.pump(const Duration(milliseconds: 100));
+      await t.pump();
+    }
+
+    await gonder('yakin');
+    expect(find.textContaining('geri çekilin'), findsOneWidget);
+    await gonder('tamam');
+    expect(find.textContaining('geri çekilin'), findsNothing);
+  });
+
   testWidgets('cumle listesi aranir', (t) async {
     await ac(t);
     await bas(t, find.text('İşaretler'));

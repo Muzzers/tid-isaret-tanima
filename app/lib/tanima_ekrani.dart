@@ -200,6 +200,7 @@ class _TanimaEkraniState extends State<TanimaEkrani> {
                     fit: StackFit.expand,
                     children: [
                       KameraGorunumu(surekli: durum.surekli, cumle: durum.cumleModu),
+                      const IgnorePointer(child: DurusUyarisi()),
                       Positioned(
                         left: 10,
                         top: 10,

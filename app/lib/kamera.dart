@@ -21,6 +21,41 @@ class KameraGorunumu extends StatelessWidget {
   );
 }
 
+/// Kisi isaret icin uygun yerde degilse kameranin altinda ne yapmasi gerektigini yazar (Durus.kt).
+class DurusUyarisi extends StatelessWidget {
+  const DurusUyarisi({super.key});
+
+  static const _metin = {
+    'govde_yok': 'Kamerada görünmüyorsunuz. Başınız ve omuzlarınız görünsün.',
+    'yakin': 'Biraz geri çekilin ve ortalayın; elleriniz için boşluk kalsın.',
+    'uzak': 'Biraz yaklaşın.',
+  };
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<Map>(
+    stream: _duruslar,
+    builder: (_, a) {
+      final metin = _metin[a.data?['durus']];
+      if (metin == null) return const SizedBox.shrink();
+      return Align(
+        alignment: Alignment.bottomCenter,
+        child: Container(
+          margin: const EdgeInsets.all(12),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(color: Colors.amber.shade700, borderRadius: BorderRadius.circular(16)),
+          child: Text(
+            metin,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w600),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+final _duruslar = olayAkisi.where((m) => m['durus'] != null);
+
 /// Kamera izni alinana kadar bekler; izin yoksa aciklama gosterir.
 class KameraIzni extends StatefulWidget {
   final Widget child;

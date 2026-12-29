@@ -227,6 +227,7 @@ class _GonulluTestiState extends State<GonulluTesti> {
             fit: StackFit.expand,
             children: [
               const KameraGorunumu(),
+              const IgnorePointer(child: DurusUyarisi()),
               if (_sayac > 0 || _kayitta)
                 IgnorePointer(
                   child: Align(
