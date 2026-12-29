@@ -30,7 +30,7 @@ class OtoBitis(private val basNs: Long) {
     }
 
     companion object {
-        const val SINIR = 0.7f  // omuzlarin kac omuz genisligi alti; masadaki el ~1,0 (TID_Egitim_Yerel/34_oto_bitis.py)
+        const val SINIR = 0.7f  // omuzlarin kac omuz genisligi alti; masadaki el ~1,0
         const val BEKLE_MS = 800L
         const val EN_COK_MS = 6000L
     }

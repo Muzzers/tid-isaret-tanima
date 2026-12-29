@@ -130,9 +130,15 @@ class _TanimaEkraniState extends State<TanimaEkrani> {
       _kayitta = false;
       _bekliyor = true;
     });
-    final r = await kontrol.invokeMethod<Map>('record', false);
-    if (r != null && mounted) await _sonuc(r);
-    if (mounted) setState(() => _bekliyor = false);
+    try {
+      final r = await kontrol.invokeMethod<Map>('record', false);
+      if (r != null && mounted) await _sonuc(r);
+    } catch (e) {
+      if (mounted) setState(() => _hata = 'Kayıt işlenemedi, yeniden deneyin.');
+    } finally {
+      // Hata olsa da dugme "Tanınıyor…"da kilitli kalmasin.
+      if (mounted) setState(() => _bekliyor = false);
+    }
   }
 
   void _modSec(bool cumle) => setState(() {

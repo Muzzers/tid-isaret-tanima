@@ -33,7 +33,7 @@ class AkisCozucu {
   static const _tepe = .05, _sd = .45, _agirlik = .25, _atla = 8.0, _eps = 1e-4;
   static final _mu = log(1.15);
 
-  /// Bu puanin ustundeki cumle kabul edilir; onerilir (28_iki_asama.py, val akislariyla secildi).
+  /// Bu puanin ustundeki cumle kabul edilir; onerilir (val akislariyla secildi).
   static const kabul = -2.8, oneri = -3.8;
 
   /// [ham]: kare basina en yukaridaki bilegin omuz genisligi cinsinden yuksekligi (asagi dogru artar,
@@ -224,6 +224,6 @@ class AkisCozucu {
     return s;
   }
 
-  /// Bu kadar etkin sure bosta kaldiysa ek kesimlerle yeniden bolunur (29_yedek.py).
+  /// Bu kadar etkin sure bosta kaldiysa ek kesimlerle yeniden bolunur.
   static const enCokAtlanan = .6;
 }

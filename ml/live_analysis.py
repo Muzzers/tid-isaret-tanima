@@ -1,7 +1,7 @@
 """Gonullu testi kayitlarini (uygulamadaki "Gonullu testi" ekrani) inceler.
 
 Telefondan almak icin:
-    adb pull /sdcard/Android/data/tr.edu.erciyes.tid_app/files/gonullu_testi runs/gonullu_testi
+    adb pull /sdcard/Android/data/tr.edu.erciyes.tid_app.deneme/files/gonullu_testi runs/gonullu_testi
 
 Yapilanlar:
   1. Her kaydi egitimle ayni on islemeden gecirip secilen modellerle yeniden siniflandirir
@@ -13,7 +13,10 @@ Yapilanlar:
   4. Kayitlari data/canli/<katilimci>/ altina egitimdeki .npz bicimiyle yazar (ileride ince ayar icin).
 
 Ornek:
-    python ml/live_analysis.py runs/gonullu_testi --models gru226,cnn_transformer_all_s0
+    python ml/live_analysis.py runs/gonullu_testi --models uygulama,gru226
+
+"uygulama": telefondaki .tflite modelinin kendisi (ai-edge-litert ya da tensorflow gerekir);
+digerleri checkpoints/<ad>.pt.
 """
 import argparse
 import csv
@@ -70,10 +73,32 @@ def ozellikler(d, genislik):
     }
 
 
+def olasiliklar(name, vecs):
+    """[N, 226] olasilik ve sinif numaralari. Uygulamadaki modelin 227. ciktisi "tek bir isaret degil"dir."""
+    if name != "uygulama":
+        model, ck = load_checkpoint(name)
+        with torch.no_grad():
+            return model(torch.tensor(vecs)).softmax(1).numpy(), np.array(ck["classes"])
+    try:
+        from ai_edge_litert.interpreter import Interpreter
+    except ImportError:
+        from tensorflow.lite import Interpreter
+    it = Interpreter(model_path=str(ROOT / "app/android/app/src/main/assets/sign_model.tflite"))
+    it.allocate_tensors()
+    gir, cik = it.get_input_details()[0]["index"], it.get_output_details()[0]["index"]
+    z = []
+    for v in vecs:
+        it.set_tensor(gir, v[None])
+        it.invoke()
+        z.append(it.get_tensor(cik)[0].copy())
+    z = np.exp(np.array(z) - np.max(z, axis=1, keepdims=True))
+    return (z / z.sum(1, keepdims=True))[:, :226], np.arange(226)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("klasor", nargs="?", default=str(ROOT / "runs" / "gonullu_testi"))
-    ap.add_argument("--models", default="gru226,cnn_transformer_all_s0")
+    ap.add_argument("--models", default="uygulama")
     ap.add_argument("--autsl", type=int, default=400, help="karsilastirma icin AUTSL test orneklerinden kac tane")
     ap.add_argument("--npz", default=str(ROOT / "data" / "canli"))
     a = ap.parse_args()
@@ -93,6 +118,8 @@ def main():
         out = Path(a.npz) / r.get("katilimci", "anonim")
         out.mkdir(parents=True, exist_ok=True)
         np.savez_compressed(out / f"{f.stem}__{r['hedef_id']}.npz", **d)
+    if not kayitlar:
+        raise SystemExit("Yalnizca tekrar denemeler var; olcume girecek ilk deneme bulunamadi.")
     print(f"{len(kayitlar)} kayit, {len({r.get('katilimci') for _, r, _ in kayitlar})} katilimci "
           f"(npz kopyalari: {a.npz})\n")
 
@@ -111,14 +138,10 @@ def main():
     tel3 = np.array([any(t["id"] == h for t in r["tahmin"]) for (_, r, _), h in zip(kayitlar, y)])
     print(satir("telefon (kayitli tahmin)", tel == y, tel3, tel_p))
     for name in [m for m in a.models.split(",") if m]:
-        model, ck = load_checkpoint(name)
-        cls = ck["classes"]
-        with torch.no_grad():
-            prob = model(torch.tensor(vecs)).softmax(1).numpy()
-        sira = np.argsort(-prob, 1)[:, :3]
-        sinif = np.array(cls)[sira]
+        prob, cls = olasiliklar(name, vecs)
+        sinif = cls[np.argsort(-prob, 1)[:, :3]]
         print(satir(name, sinif[:, 0] == y, (sinif == y[:, None]).any(1), prob.max(1)))
-        if name == "gru226":
+        if name == "uygulama":
             print(f"{'':<28} telefonla ayni tahmin: %{(sinif[:, 0] == tel).mean() * 100:.1f}")
 
     print("\nKatilimci bazinda (telefon tahmini):")

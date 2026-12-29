@@ -12,7 +12,7 @@ import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
- * Kaydedilen kare dizisini egitimle ayni sekilde (ml/train_gru.py: normalize + fix_length + to_vec)
+ * Kaydedilen kare dizisini egitimle ayni sekilde (ml/features.py: normalize + fix_length + to_vec)
  * isleyip LiteRT modeliyle siniflandirir. Python ile birebir ayni olmasi ZORUNLU (PLAN.md P-01).
  *
  * Koordinatlar piksel birimine cevrilir; omuz genisligine bolundugu icin egitimdeki kare (512x512) ile

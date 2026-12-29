@@ -1,7 +1,7 @@
 """Nokta dosyasindan (.npz) model girdisine giden yol: normalizasyon, sabit uzunluk, artirma, batch.
 
 Girdi extract_keypoints.py ciktisidir. Normalizasyon PLAN.md / PDF denklem 1: omuz ortasina oteleme +
-omuz genisligine bolme. Telefondaki on isleme (LandmarkPipeline.kt) bu dosyadaki adimlarin aynisidir;
+omuz genisligine bolme. Telefondaki on isleme (SignClassifier.kt) bu dosyadaki adimlarin aynisidir;
 burada bir sey degisirse orada da degismeli.
 """
 import csv

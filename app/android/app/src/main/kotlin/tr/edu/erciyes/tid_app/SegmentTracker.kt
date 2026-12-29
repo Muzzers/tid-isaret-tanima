@@ -23,9 +23,10 @@ class SegmentTracker(private val onSegment: (List<SignClassifier.Sample>) -> Uni
     private var lastActiveNs = 0L
     private var segStartNs = 0L
 
-    fun reset() { inSegment = false; pre.clear(); seg.clear(); activeRun = 0 }
+    // Kareler analiz is parcacigindan, reset() arayuzden gelir; ayni anda listeye dokunmasinlar diye kilitli.
+    @Synchronized fun reset() { inSegment = false; pre.clear(); seg.clear(); activeRun = 0 }
 
-    fun add(s: SignClassifier.Sample, nowNs: Long) {
+    @Synchronized fun add(s: SignClassifier.Sample, nowNs: Long) {
         val active = isActive(s)
         if (!inSegment) {
             pre.addLast(s)

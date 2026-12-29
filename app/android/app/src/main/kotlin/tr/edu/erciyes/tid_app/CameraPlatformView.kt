@@ -113,7 +113,7 @@ class CameraPlatformView(
 
     /** Cumle modu ve surekli mod: kayit siniflandirilmaz, el yuksekligi Dart'a gider; parcalar [classifyRanges] ile sorulur. */
     @Volatile private var sentence = false
-    fun setSentence(c: Boolean) { synchronized(recLock) { tracker.reset() }; tracker.sentence = c; sentence = c }
+    fun setSentence(c: Boolean) { tracker.reset(); tracker.sentence = c; sentence = c }
 
     private val streams = LinkedHashMap<Int, List<SignClassifier.Sample>>()  // yalnizca classifyExec'te
     private var streamNo = 0
@@ -148,7 +148,7 @@ class CameraPlatformView(
         }
     }
 
-    fun setContinuous(c: Boolean) { synchronized(recLock) { tracker.reset() }; continuous = c }
+    fun setContinuous(c: Boolean) { tracker.reset(); continuous = c }
 
     /**
      * AUTSL kliplerinde el ilk kareden son kareye kadar gorunuyor; canli kayitta bastaki/sondaki elsiz
@@ -209,7 +209,7 @@ class CameraPlatformView(
         val kirpik = kirp(frames)
         classifyExec.execute {
             val reply: Map<String, Any> = if (sentence) try { openStream(frames) } catch (e: Exception) {
-                mapOf("error" to "Siniflandirma hatasi: ${e.message}")
+                mapOf("error" to "Sınıflandırma hatası: ${e.message}")
             } else try {
                 val c = classifier ?: SignClassifier(context).also { classifier = it }
                 val t0 = System.nanoTime()
@@ -224,7 +224,7 @@ class CameraPlatformView(
                     "probs" to DoubleArray(probs.size) { probs[it].toDouble() },
                 )
             } catch (e: Exception) {
-                mapOf("error" to "Siniflandirma hatasi: ${e.message}")
+                mapOf("error" to "Sınıflandırma hatası: ${e.message}")
             }
             ContextCompat.getMainExecutor(context).execute { result.success(reply) }
         }
@@ -233,7 +233,7 @@ class CameraPlatformView(
     /**
      * Gonullu testi: son kaydedilen hareketi (yalnizca nokta koordinatlari, goruntu yok) ve tahmini
      * JSON olarak uygulamanin dosya klasorune yazar. Bilgisayara almak icin:
-     *   adb pull /sdcard/Android/data/tr.edu.erciyes.tid_app/files/gonullu_testi
+     *   adb pull /sdcard/Android/data/tr.edu.erciyes.tid_app.deneme/files/gonullu_testi
      * Python tarafinda ml/live_analysis.py okur.
      */
     fun saveLast(info: Map<*, *>, result: MethodChannel.Result) {

@@ -19,10 +19,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "tr.edu.erciyes.tid_app.deneme"  // asil uygulamanin yanina kurulur
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
@@ -31,8 +28,7 @@ android {
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
+            // Magazaya cikmayacagi icin hata ayiklama anahtariyla imzalanir; telefona elle kurulur.
             signingConfig = signingConfigs.getByName("debug")
             // R8 kucultmesi MediaPipe'in protobuf alan adlarini degistiriyor ve uygulama
             // acilista "Field platform_ not found" hatasiyla cokuyor; bu yuzden kapali.

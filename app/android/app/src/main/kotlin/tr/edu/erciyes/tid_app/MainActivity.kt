@@ -34,6 +34,7 @@ class MainActivity : FlutterActivity() {
                 if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
                     result.success(true)
                 } else {
+                    pendingPermission?.success(false)  // onceki istek yanitsiz kalmasin
                     pendingPermission = result
                     ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA), 42)
                 }
@@ -88,8 +89,8 @@ class MainActivity : FlutterActivity() {
     private fun runSelfTest(done: (Map<String, Any>) -> Unit) {
         Thread {
             val reply: Map<String, Any> = try {
-                val clf = SignClassifier(this)
                 val buf = ByteBuffer.wrap(assets.open("selftest.bin").readBytes()).order(ByteOrder.LITTLE_ENDIAN)
+                val clf = SignClassifier(this)
                 var n = 0; var correct = 0; var agree = 0
                 val t0 = System.nanoTime()
                 while (buf.hasRemaining()) {
@@ -110,6 +111,8 @@ class MainActivity : FlutterActivity() {
                 clf.close()
                 mapOf("n" to n, "accuracy" to correct.toDouble() / n, "agreePython" to agree.toDouble() / n,
                     "msPerSample" to (System.nanoTime() - t0) / 1_000_000.0 / n)
+            } catch (e: java.io.FileNotFoundException) {
+                mapOf("error" to "Öz-test verisi bu derlemede yok (ml/export_selftest.py ile üretilir).")
             } catch (e: Exception) { mapOf("error" to (e.message ?: e.toString())) }
             Log.i("TIDSELFTEST", reply.toString())
             runOnUiThread { done(reply) }

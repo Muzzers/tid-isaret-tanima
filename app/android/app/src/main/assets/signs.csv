@@ -73,7 +73,7 @@ ClassId,TR,EN,Yazim
 71,gecmis,past,geçmiş
 72,gecmis_olsun,get_well,geçmiş olsun
 73,getirmek,bring,getirmek
-74,gol,lake,gol
+74,gol,lake,göl
 75,gomlek,shirt,gömlek
 76,gormek,see,görmek
 77,gostermek,show,göstermek
@@ -180,7 +180,7 @@ ClassId,TR,EN,Yazim
 178,ses,voice,ses
 179,sevmek,love,sevmek
 180,seytan,evil,şeytan
-181,sinir,border,sinir
+181,sinir,border,sınır
 182,siz,you,siz
 183,soylemek,say,söylemek
 184,soz,promise,söz
@@ -209,7 +209,7 @@ ClassId,TR,EN,Yazim
 207,yalniz,alone,yalnız
 208,yanlis,wrong,yanlış
 209,yapmak,do,yapmak
-210,yarabandi,band-aid,yarabandı
+210,yarabandi,band-aid,yara bandı
 211,yardim,help,yardım
 212,yarin,tomorrow,yarın
 213,yasak,forbidden,yasak

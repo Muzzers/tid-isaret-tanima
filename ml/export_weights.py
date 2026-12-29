@@ -3,7 +3,6 @@
 ml/.venv (torch) ile calisir. Cikti: checkpoints/<ad>_weights.npz ve data/export/<ad>_test.npz
 """
 import argparse
-from pathlib import Path
 
 import numpy as np
 import torch

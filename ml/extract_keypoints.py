@@ -9,7 +9,6 @@ Ham (normalize edilmemis) goruntu-uzayi koordinatlaridir; normalizasyon egitim t
 """
 import argparse
 import csv
-import os
 import sys
 from multiprocessing import Pool
 from pathlib import Path

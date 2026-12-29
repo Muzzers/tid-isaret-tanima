@@ -13,7 +13,6 @@ Ornek:
 """
 import argparse
 import csv
-import io
 import os
 import sys
 import tempfile

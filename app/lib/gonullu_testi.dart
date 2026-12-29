@@ -120,10 +120,13 @@ class _GonulluTestiState extends State<GonulluTesti> {
       }
     });
     // Kayit "Bitir"de hemen yazilir; ekrandan cikilsa da kaybolmaz. Her deneme ayri dosyaya gider.
-    if (_son != null) await _kaydet(_sira[_i], _son!);
+    if (_son == null) return;
+    final yol = await _kaydet(_sira[_i], _son!);
+    if (yol == null && mounted) setState(() => _hata = 'Kayıt dosyaya yazılamadı; telefonda boş yer olduğundan emin olun.');
   }
 
-  Future<void> _kaydet(int hedef, List<Tahmin> t) => kontrol.invokeMethod('saveLast', {
+  /// Yazilan dosyanin yolu; yazilamadiysa null.
+  Future<String?> _kaydet(int hedef, List<Tahmin> t) => kontrol.invokeMethod<String>('saveLast', {
         'katilimci': _kod.text.trim(),
         'oturum': _oturum,
         'sira': _i + 1,

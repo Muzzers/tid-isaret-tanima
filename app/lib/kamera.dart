@@ -57,6 +57,8 @@ class _KameraIzniState extends State<KameraIzni> {
           const Text('İşaretleri tanımak için kamera izni gerekli.'),
           const SizedBox(height: 12),
           FilledButton(onPressed: _iste, child: const Text('İzin ver')),
+          const SizedBox(height: 8),
+          const Text('İzin penceresi açılmıyorsa telefonun ayarlarından kamera iznini açın.', textAlign: TextAlign.center),
         ],
       ),
     ),
