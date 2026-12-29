@@ -1,5 +1,8 @@
 # Proje durumu ve devir notu (29 Ekim 2026)
 
+> **Bu not 29 Ekim'deki durumu anlatır, sonradan güncellenmedi.** Güncel sonuçlar: [README](../README.md) ve
+> [ml/cumle/README.md](../ml/cumle/README.md).
+
 Bu dosya, Ahmet'in ilk haftada yaptıklarını, ölçülen sonuçları, çalışmayan yerleri ve sıradaki işleri anlatır. Yeni gelen biri (Mustafa Göktepe, Mustafa Küpel) sadece bu dosyayı okuyarak devam edebilmelidir. Ayrıntılı plan: [PLAN.md](../PLAN.md). Kurulum: [KURULUM.md](KURULUM.md). Veri notları: [data.md](data.md).
 
 > **Dürüstlük notu.** Aşağıdaki sayılar tek bir bilgisayarda, tek tohumla, tek koşuda alındı. "Ölçüldü" yazan yerler gerçekten ölçüldü; "gözlem" yazanlar bir kişinin elle denemesidir. Doğrulanamayanlar ayrıca işaretlendi. Git geçmişi gerçek tarihlerle başlar (23 Ekim 2026); önceki hazırlık haftalarının kodu/logu yoktur.

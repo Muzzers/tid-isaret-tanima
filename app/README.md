@@ -1,17 +1,17 @@
-# tid_app
+# Uygulama
 
-A new Flutter project.
+Arayüz Flutter'da (`lib/`), kamera, MediaPipe ve model Kotlin'de (`android/app/src/main/kotlin/`). İki taraf iki
+kanaldan konuşur: `tid/control` (komutlar) ve `tid/landmarks` (hız özeti, tanıma sonuçları).
 
-## Getting Started
+| Dosya | İş |
+|---|---|
+| `lib/tanima_ekrani.dart` | canlı tanıma, kelime ve cümle modu |
+| `lib/cozucu.dart` | bir kayıttaki işaretleri ayırma (Python karşılığı `ml/cumle/cozucu.py`) |
+| `lib/kalip.dart` | kalıplardan cümle kurma (Python karşılığı `ml/kaliplar.py`) |
+| `lib/isaretler_ekrani.dart`, `lib/iskelet.dart` | kelime listesi ve örnek hareket animasyonu |
+| `lib/gonullu_testi.dart` | gönüllü testi |
+| `LandmarkPipeline.kt` | el ve gövde noktalarının çıkarılması |
+| `SignClassifier.kt` | ön işleme ve model; `ml/features.py` ile aynı sonucu vermeli |
+| `SegmentTracker.kt`, `OtoBitis.kt` | sürekli modda ve gönüllü testinde kaydın başı ve sonu |
 
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Derleme: [../README.md](../README.md).
