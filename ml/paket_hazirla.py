@@ -12,7 +12,7 @@ from pathlib import Path
 
 KOK = Path(__file__).resolve().parent.parent
 AD = "TID_Egitim_Paketi"
-KOD = ["ml/features.py", "ml/saglamlik_testi.py", "ml/extract_keypoints.py", "ml/kaliplar.py", "ml/kaliplar.json", "docs/SignList_ClassId_TR_EN.csv"]
+KOD = ["ml/features.py", "ml/saglamlik_testi.py", "ml/models.py", "ml/extract_keypoints.py", "ml/kaliplar.py", "ml/kaliplar.json", "docs/SignList_ClassId_TR_EN.csv"]
 
 
 def icerik(f):

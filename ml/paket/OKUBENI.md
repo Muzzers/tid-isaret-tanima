@@ -15,10 +15,10 @@ Zip'i kısa bir yola çıkarın (ör. `D:\TID_Paket`), OneDrive'a çıkarmayın.
 | Dosya | Ne yapar | Süre (RTX 3050 dizüstü) |
 |---|---|---|
 | `1_KURULUM.bat` | Python ve PyTorch'u kurar, ekran kartını ve verileri kontrol eder | internete bağlı |
-| `2_VERI_HAZIRLA.bat` | Noktaları eğitim biçimine çevirir | @VERI@ |
+| `2_VERI_HAZIRLA.bat` | Noktaları eğitim biçimine çevirir | yaklaşık 2 dk |
 | `3_HIZLI_DENEME.bat` | 1 epoch'luk deneme; amaç hatasız bitmesi | yaklaşık 1 dk |
 | `4_EGITIM.bat` | Asıl eğitim: aynı tarif, 3 farklı başlangıç (tohum) | model başına yaklaşık 20 dk |
-| `5_TEST.bat` | Modelleri test eder, `SONUC.md` yazar | @TEST@ |
+| `5_TEST.bat` | Modelleri test eder, `SONUC.md` yazar | ilk seferde yaklaşık 3 dk |
 | `6_TELEFONA_CEVIR.bat` | `cikti\cumle_s0_int8.tflite` üretir (TensorFlow indirir) | birkaç dk |
 | `7_SONUCLARI_PAKETLE.bat` | `SONUCLAR.zip` oluşturur, Ahmet'e bunu gönderin | |
 
