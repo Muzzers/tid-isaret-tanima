@@ -2,9 +2,12 @@ pluginManagement {
     val flutterSdkPath =
         run {
             val properties = java.util.Properties()
-            file("local.properties").inputStream().use { properties.load(it) }
+            // UTF-8: yolunda Turkce harf olan klasorlerde (or. "Mustafa GÖK") Flutter bulunamiyordu
+            file("local.properties").reader(Charsets.UTF_8).use { properties.load(it) }
             val flutterSdkPath = properties.getProperty("flutter.sdk")
             require(flutterSdkPath != null) { "flutter.sdk not set in local.properties" }
+            // Flutter'in yukleyicisi ayni dosyayi UTF-8 okumuyor; yolu buradan alsin
+            settings.extensions.extraProperties.set("flutterSdkPath", flutterSdkPath)
             flutterSdkPath
         }
 
