@@ -108,31 +108,40 @@ def el_gorunen_kisim(d, pay=2, en_az=6):
     return {k: v[a:b] for k, v in d.items()}
 
 
-def beklemeyi_kes(d, hareket=0.065, pay=0.15, en_az=8):
-    """Isaretten once ve sonra ellerin hareketsiz bekledigi kareleri atar (SignClassifier.beklemeyiKes ile ayni).
+def isaret_araligi(bilek, var, hareket=0.09, pay=0.15, en_az=8):
+    """Isaretin basladigi ve bittigi kare; bilek [T,2,2] ve var [T,2] normalize edilmis kayittan gelir.
     Bir kare, el hareket ediyorsa ya da dinlendigi yerden yukaridaysa isarete aittir. Dinlenme yeri kaydin
     basindan ve sonundan olculur; boylece masada duran el de bekliyor sayilir."""
-    hands, _, hok = normalize(d)
-    t = len(hands)
+    t = len(bilek)
     if t < 2 * en_az:
-        return d
-    bilek, var = hands[:, :, 0], hok > 0.5
+        return 0, t
     n = max(3, t // 10)
     isaret = np.zeros(t, bool)
     for s in range(2):
-        yol = np.linalg.norm(np.diff(bilek[:, s], axis=0), axis=1)
-        isaret[1:] |= (yol > hareket) & var[1:, s] & var[:-1, s]
-        y = bilek[var[:, s], s, 1]
-        if len(y) >= 3:
-            dinlenme = max(np.median(y[:n]), np.median(y[-n:]))
-            isaret |= var[:, s] & (bilek[:, s, 1] < min(1.05, max(0.6, dinlenme - pay)))
+        gorunen = np.where(var[:, s])[0]
+        if len(gorunen) < 3:
+            continue
+        # uc karelik ortanca: tek karelik sicramalar hareket sayilmasin
+        yer = np.pad(bilek[gorunen, s], ((1, 1), (0, 0)), "edge")
+        yer = np.median([yer[:-2], yer[1:-1], yer[2:]], axis=0)
+        yol = np.linalg.norm(np.diff(yer, axis=0, prepend=yer[:1]), axis=1)
+        y = yer[:, 1]
+        dinlenme = max(np.median(y[:n]), np.median(y[-n:]))
+        isaret[gorunen[(yol > hareket) | (y < min(1.05, max(0.6, dinlenme - pay)))]] = True
     kareler = np.where(isaret)[0]
     if len(kareler) < en_az:
-        return d
+        return 0, t
     a, b = kareler[0] - 3, min(kareler[-1] + 4, t)
     a = 0 if a < en_az else a  # kisa bekleme zarar vermiyor
     b = t if t - b < en_az else b
-    return {k: v[a:b] for k, v in d.items()} if b - a >= en_az else d
+    return (a, b) if b - a >= en_az else (0, t)
+
+
+def beklemeyi_kes(d):
+    """Isaretten once ve sonra ellerin hareketsiz bekledigi kareleri atar (SignClassifier.beklemeyiKes ile ayni)."""
+    hands, _, hok = normalize(d)
+    a, b = isaret_araligi(hands[:, :, 0], hok > 0.5)
+    return {k: v[a:b] for k, v in d.items()}
 
 
 def aynala(hands, pose, hok):

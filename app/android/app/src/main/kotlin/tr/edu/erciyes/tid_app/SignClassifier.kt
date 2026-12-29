@@ -116,15 +116,15 @@ class SignClassifier(context: Context) {
         val isaret = BooleanArray(frames.size)
         for (s in 0 until 2) {
             val gorunen = frames.indices.filter { p.hok[it][s] > 0.5f }
-            fun x(i: Int) = (p.hands[i][s * 42] - p.center[i][0]) / p.scale[i]
-            fun y(i: Int) = (p.hands[i][s * 42 + 1] - p.center[i][1]) / p.scale[i]
-            for ((a, b) in gorunen.zipWithNext()) {
-                if (b == a + 1 && hypot(x(b) - x(a), y(b) - y(a)) > HAREKET) isaret[b] = true
-            }
             if (gorunen.size < 3) continue
-            val dinlenme = max(ortanca(gorunen.take(n).map(::y)), ortanca(gorunen.takeLast(n).map(::y)))
+            val x = titremesiz(gorunen.map { (p.hands[it][s * 42] - p.center[it][0]) / p.scale[it] })
+            val y = titremesiz(gorunen.map { (p.hands[it][s * 42 + 1] - p.center[it][1]) / p.scale[it] })
+            val dinlenme = max(ortanca(y.take(n)), ortanca(y.takeLast(n)))
             val sinir = min(EN_ALT, max(EN_UST, dinlenme - PAY))
-            for (i in gorunen) if (y(i) < sinir) isaret[i] = true
+            for (k in gorunen.indices) {
+                val hareketli = k > 0 && hypot(x[k] - x[k - 1], y[k] - y[k - 1]) > HAREKET
+                if (hareketli || y[k] < sinir) isaret[gorunen[k]] = true
+            }
         }
         val kareler = frames.indices.filter { isaret[it] }
         if (kareler.size < EN_AZ_KARE) return frames
@@ -134,6 +134,10 @@ class SignClassifier(context: Context) {
         if (frames.size - son < EN_AZ_KARE) son = frames.size
         return if (son - bas >= EN_AZ_KARE) frames.subList(bas, son) else frames
     }
+
+    /** Uc karelik ortanca: tek karelik sicramalar hareket sayilmasin. */
+    private fun titremesiz(v: List<Float>): List<Float> =
+        v.indices.map { ortanca(listOf(v[max(it - 1, 0)], v[it], v[min(it + 1, v.size - 1)])) }
 
     private fun ortanca(v: List<Float>): Float {
         val s = v.sorted()
@@ -185,7 +189,7 @@ class SignClassifier(context: Context) {
 
     private companion object {
         const val EN_AZ_KARE = 8
-        const val HAREKET = 0.065f  // iki kare arasinda bilegin aldigi yol; butun uzunluklar omuz genisligi cinsinden
+        const val HAREKET = 0.09f  // iki kare arasinda bilegin aldigi yol; butun uzunluklar omuz genisligi cinsinden
         const val PAY = 0.15f       // el, dinlendigi yerden bu kadar yukselince isaret baslamis sayilir
         const val EN_ALT = 1.05f    // sinirin omuzlardan asagi en cok ve en az uzakligi
         const val EN_UST = 0.6f
