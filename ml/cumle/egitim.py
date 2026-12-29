@@ -3,6 +3,7 @@
 --sozluk yok | yari | tam   TİD Sözlüğü: hiç / kelimelerin yarısı (ayar seçerken) / hepsi (son model)
 --diger N                   AUTSL dışı sözlük kelimeleri ek sınıf olarak, epoch başına N kez
 --red 1 | 2                 "tek bir işaret değil" sınıfı ve akış parçaları (parca_veri.py, cozucu_veri.py)
+--canli                     canlı kullanım: beklerken görünen eller (masa, kucak), kadrajdan çıkan el
 --val_dahil                 doğrulama kümesi de eğitime girer; yalnızca ayarlar seçildikten sonra
 
 Test kümesi burada hiç ölçülmez, onun için son_test.py kullanılır.
@@ -33,10 +34,21 @@ def yukle(ad):
     return dict(np.load(KOK / "data/onbellek" / f"{ad}.npz"))
 
 
+def bos_sozluk():
+    """data/onbellek/sozluk.npz yoksa: eğitim yalnızca AUTSL ile yapılır."""
+    return {
+        "x": np.zeros((0, 100), np.float16),
+        "boy": np.zeros(0, np.int64),
+        "y": np.zeros(0, np.int64),
+        "sabit": np.zeros((0, 64, 100), np.float32),
+    }
+
+
 class Havuz:
     """Bütün videolar ekran kartı belleğinde durur; istenenler artırılmış ve 64 kareye örneklenmiş olarak alınır."""
 
-    def __init__(self, kumeler):
+    def __init__(self, kumeler, canli=False):
+        self.canli = canli
         self.x = torch.cat([torch.tensor(k["x"]) for k in kumeler]).to(dev)
         self.boy = torch.tensor(np.concatenate([k["boy"] for k in kumeler]), device=dev)
         self.bas = torch.cumsum(self.boy, 0) - self.boy
@@ -83,6 +95,17 @@ class Havuz:
         titreme = torch.randn(n, en_uzun, 98, device=dev) * titreme_boyu[:, None, None]
         oynama = torch.randn(n, en_uzun, 14, device=dev) * 0.01
 
+        if self.canli:
+            # Kayıtların yarısında bekleyen eller görünür: omuzlardan 0,75-1,4 omuz genişliği aşağıda (masa, kucak, yan)
+            bekleyen_gorunur = (rastgele() < 0.5)[:, None, None]
+            yan = 0.2 + 0.3 * torch.rand(n, 2, device=dev)
+            asagi = (0.75 + 0.65 * rastgele())[:, None] + 0.05 * torch.randn(n, 2, device=dev)
+            yer = torch.stack([yan * torch.tensor([1.0, -1.0], device=dev), asagi], -1)  # [n, el, xy]
+            # Beşte birinde kadraj dar: bileği sınırın dışında kalan el görünmez
+            dar = rastgele() < 0.2
+            alt_sinir = torch.where(dar, 1.1 + 0.8 * rastgele(), 99.0)[:, None, None]
+            yan_sinir = torch.where(dar, 1.0 + 0.6 * rastgele(), 99.0)[:, None, None]
+
         def kare(j):
             f = ilk[:, None] + adim[:, None] * j
             videoda = f - once[:, None]
@@ -92,7 +115,19 @@ class Havuz:
             def sec(z):
                 return z.gather(1, f[..., None].expand(-1, -1, z.shape[2]))
 
-            el_var = v[..., 98:] * isaret_var * sec(gorunen)
+            isaret_ya_da_bekleme = isaret_var
+            if self.canli:
+                bekliyor = (isaret_var < 0.5) & bekleyen_gorunur
+                eller = v[..., :84].unflatten(-1, (2, 21, 2))
+                duran = (eller - eller[..., :1, :] + yer[:, None, :, None, :]).flatten(-3)
+                bilekler = yer.flatten(1)[:, None].expand(-1, v.shape[1], -1)
+                duran = torch.cat([duran, v[..., 84:94], bilekler, v[..., 98:]], -1)
+                v = torch.where(bekliyor, duran, v)
+                isaret_ya_da_bekleme = torch.where(bekliyor, 1.0, isaret_var)
+                bilek_x, bilek_y = v[..., [0, 42]], v[..., [1, 43]]
+                kadrajda = (bilek_y < alt_sinir) & (bilek_x.abs() < yan_sinir)
+                isaret_ya_da_bekleme = isaret_ya_da_bekleme * kadrajda
+            el_var = v[..., 98:] * isaret_ya_da_bekleme * sec(gorunen)
             t = sec(titreme)
             eller = (v[..., :84] + t[..., :84]) * el_var.repeat_interleave(42, -1)
             govde = v[..., 84:98] + t[..., 84:] + sec(oynama) * (1 - isaret_var)
@@ -211,6 +246,7 @@ def ayarlari_oku():
     ap.add_argument(
         "--oov", choices=["yari", "tam"], default="yari", help="AUTSL dışı kelimelerin ne kadarı eğitime girsin"
     )
+    ap.add_argument("--canli", action="store_true", help="canlı kullanım koşullarıyla artırma")
     ap.add_argument("--val_dahil", action="store_true")
     ap.add_argument("--ogretmen", default="", help="damıtma için virgülle ayrılmış model adları")
     ap.add_argument("--max_adim", type=int, default=0, help="yalnızca hız ölçümü: bu kadar adımdan sonra dur")
@@ -222,13 +258,14 @@ class Veri:
 
     def __init__(self, a):
         self.a = a
-        egitim, self.val, self.sozluk = yukle("train"), yukle("val"), yukle("sozluk")
+        egitim, self.val = yukle("train"), yukle("val")
+        self.sozluk = yukle("sozluk") if (KOK / "data/onbellek/sozluk.npz").exists() else bos_sozluk()
         kumeler = [egitim, self.val] if a.val_dahil else [egitim]
         autsl = sum(len(k["y"]) for k in kumeler)
         kumeler.append(self.sozluk)
         for bolum in ("train", "val") if a.val_dahil else ("train",):
             kumeler += [yukle(f"{ad}_{bolum}") for ad in ("akis", "akis2")[: a.red]]
-        self.havuz = Havuz(kumeler)
+        self.havuz = Havuz(kumeler, a.canli)
 
         y = self.sozluk["y"]
         cift_kelime = np.isin(y, np.arange(0, 226, 2))
@@ -261,12 +298,13 @@ class Veri:
 
     def olc(self, model):
         """Doğrulama ve sözlük doğrulukları (%). --val_dahil ile eğitilen modelde val başarı ölçüsü değildir."""
-        girdiler = {"val": "sabit", "ayna": "ayna", "karma": "karma"}
+        girdiler = {ad: k for ad, k in (("val", "sabit"), ("ayna", "ayna"), ("karma", "karma")) if k in self.val}
         s = {ad: (tahmin(model, self.val[k]).argmax(1) == self.val["y"]).mean() for ad, k in girdiler.items()}
-        sirali = tahmin(model, self.sozluk["sabit"][self.sozluk_olcum]).argsort(1)[:, ::-1]
-        gercek = self.sozluk["y"][self.sozluk_olcum][:, None]
-        s["sozluk1"] = (sirali[:, :1] == gercek).any(1).mean()
-        s["sozluk5"] = (sirali[:, :5] == gercek).any(1).mean()
+        if self.sozluk_olcum.any():
+            sirali = tahmin(model, self.sozluk["sabit"][self.sozluk_olcum]).argsort(1)[:, ::-1]
+            gercek = self.sozluk["y"][self.sozluk_olcum][:, None]
+            s["sozluk1"] = (sirali[:, :1] == gercek).any(1).mean()
+            s["sozluk5"] = (sirali[:, :5] == gercek).any(1).mean()
         return {k: round(100 * float(v), 2) for k, v in s.items()}
 
 
@@ -309,7 +347,9 @@ def main():
     digerleri = [p for p in model.parameters() if p.ndim <= 1]  # bias ve normalizasyon küçültülmez
     gruplar = [{"params": matrisler, "weight_decay": a.wd}, {"params": digerleri, "weight_decay": 0}]
     opt = torch.optim.AdamW(gruplar, lr=a.lr, fused=dev == "cuda")
-    toplam_adim = a.epochs * (len(veri.liste) // a.batch)
+    # Akış parçaları da sayılmalı; sayılmazsa öğrenme hızı eğitimin ortasında sıfıra inip yeniden yükselir.
+    ornek = len(veri.epoch_sirasi(np.random.default_rng(0)))
+    toplam_adim = a.epochs * (ornek // a.batch)
     isinma = max(1, min(1000, toplam_adim // 10))
 
     def hiz_carpani(i):
@@ -317,7 +357,7 @@ def main():
 
     plan = torch.optim.lr_scheduler.LambdaLR(opt, hiz_carpani)
     parametre = sum(p.numel() for p in model.parameters()) / 1e6
-    print(f"{a.ad}: {len(veri.liste)} ornek/epoch, {veri.sinif} sinif, {parametre:.2f} M parametre", flush=True)
+    print(f"{a.ad}: {ornek} ornek/epoch, {veri.sinif} sinif, {parametre:.2f} M parametre", flush=True)
 
     basla, adim, gecmis = time.time(), 0, []
     for ep in range(1, a.epochs + 1):
