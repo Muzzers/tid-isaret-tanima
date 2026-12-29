@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'cozucu.dart';
 import 'kalip.dart';
+import 'kategori.dart';
 
 /// Kotlin tarafiyla konusan kanallar (MainActivity.kt).
 const kontrol = MethodChannel('tid/control');
@@ -44,6 +45,7 @@ class UygulamaDurumu extends ChangeNotifier {
   List<String> _anahtarlar = const [];
   Map _kaliplar = const {};
   KalipMotoru? motor;
+  Kategoriler kategoriler = Kategoriler.bos;
 
   String get metin => parcalar.map((p) => p.metin).join(' ');
 
@@ -129,6 +131,11 @@ class UygulamaDurumu extends ChangeNotifier {
     isaretler = await kontrol.invokeListMethod<String>('signs') ?? const [];
     _anahtarlar = await kontrol.invokeListMethod<String>('signKeys') ?? const [];
     _kaliplar = jsonDecode(await rootBundle.loadString('assets/kaliplar.json')) as Map;
+    kategoriler = Kategoriler(
+      jsonDecode(await rootBundle.loadString('assets/kategoriler.json')) as Map,
+      _kaliplar,
+      _anahtarlar,
+    );
     motoruKur();
   }
 }

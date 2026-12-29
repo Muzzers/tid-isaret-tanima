@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tid_app/durum.dart';
+import 'package:tid_app/hareket.dart';
+import 'package:tid_app/iskelet.dart';
 import 'package:tid_app/main.dart';
 
 final satirlar = File(
@@ -65,6 +67,7 @@ void main() {
         'signs' => [for (final s in satirlar) s[3]],
         'signKeys' => [for (final s in satirlar) s[1]],
         'record' => c.arguments == true ? null : siradaki,
+        'saveLast' => '/kayit.json',
         'classifyRanges' => parcaSonucu(((c.arguments as Map)['ranges'] as List).cast<int>()),
         _ => null,
       };
@@ -256,6 +259,48 @@ void main() {
     await t.enterText(find.byType(TextField).last, 'doktor');
     await t.pump();
     expect(find.text('Doktor nerede?'), findsOneWidget);
+  });
+
+  testWidgets('kelimeler kategoriye gore suzulur', (t) async {
+    await ac(t);
+    await bas(t, find.text('İşaretler'));
+    expect(find.text('abla'), findsOneWidget);
+    await bas(t, find.widgetWithText(ChoiceChip, 'Sağlık ve acil durum'));
+    expect(find.text('abla'), findsNothing);
+    expect(find.text('doktor'), findsOneWidget);
+    await bas(t, find.widgetWithText(ChoiceChip, 'Tümü'));
+    expect(find.text('abla'), findsOneWidget);
+  });
+
+  testWidgets('cumleler kategoriye gore suzulur, sunum konusmalari sirali', (t) async {
+    await ac(t);
+    await bas(t, find.text('İşaretler'));
+    await bas(t, find.text('Cümleler'));
+    await bas(t, find.widgetWithText(ChoiceChip, 'Sunum').last);
+    expect(find.text('Tanışma'), findsOneWidget);
+    expect(find.text('Sen kimsin?'), findsOneWidget);
+    await bas(t, find.widgetWithText(ChoiceChip, 'Sağlık ve acil durum').last);
+    expect(find.text('Tanışma'), findsNothing);
+    expect(find.text('Yardım edin!'), findsOneWidget);
+    expect(find.text('Selam!'), findsNothing);
+  });
+
+  testWidgets('cumlenin hareketi oynar, yapilan isaret vurgulanir', (t) async {
+    await ac(t);
+    await bas(t, find.text('İşaretler'));
+    await bas(t, find.text('Cümleler'));
+    await t.enterText(find.byType(TextField).last, 'doktor nerede');
+    await t.pump();
+    await bas(t, find.text('Doktor nerede?'));
+    expect(find.byType(CumleAnimasyonu), findsOneWidget);
+    bool secili(String ad) => t.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, ad)).selected;
+    expect(secili('1. doktor'), isTrue);
+    await t.pump(const Duration(milliseconds: 2000));
+    await t.pump();
+    expect(secili('1. doktor'), isFalse);
+    expect(secili('2. nerede'), isTrue);
+    await bas(t, find.text('2. nerede'));
+    expect(find.byType(IskeletAnimasyonu), findsOneWidget);
   });
 
   testWidgets('buyuk yazi boyutunda tasma yok', (t) async {

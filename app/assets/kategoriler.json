@@ -1,0 +1,97 @@
+{
+  "aciklama": "Kelime ve cumle kategorileri. Cumlenin kategorisi icindeki kelimelerden cikar; genel kategoriler yalnizca baskasi yoksa kullanilir. cumle_kategorisi: kelimelerinden anlasilmayan cumleler.",
+  "kategoriler": [
+    {
+      "ad": "Selamlaşma ve nezaket",
+      "genel": false,
+      "kelimeler": ["selam", "hoscakal", "tesekkur", "rica_etmek", "ozur_dilemek", "memnun_olmak", "gecmis_olsun", "afiyet_olsun", "hayirli_olsun", "masallah", "evet", "hayir", "tamam", "olur", "olmaz"]
+    },
+    {
+      "ad": "Aile ve insanlar",
+      "genel": false,
+      "kelimeler": ["aile", "anne", "baba", "abla", "agabey", "kardes", "dede", "nine", "akraba", "arkadas", "bebek", "cocuk", "kucak", "erkek", "kiz", "evli", "bekar", "misafir", "dugun", "dusman"]
+    },
+    {
+      "ad": "Sağlık ve acil durum",
+      "genel": false,
+      "kelimeler": ["hasta", "hastane", "doktor", "eczane", "ilac", "igne", "yarabandi", "psikoloji", "yardim", "kaza", "tehlike", "polis"]
+    },
+    {
+      "ad": "Ev ve eşya",
+      "genel": false,
+      "kelimeler": ["ev", "oda", "kapi", "pencere", "duvar", "tavan", "merdiven", "hali", "masa", "yatak", "yastik", "isik", "kalorifer", "komur", "odun", "ocak", "musluk", "tuvalet", "anahtar", "ayna", "havlu", "sabun", "tarak", "kolonya", "mendil", "koku", "leke", "makas", "cekic", "tornavida", "terazi", "telefon", "kimlik"]
+    },
+    {
+      "ad": "Giyim",
+      "genel": false,
+      "kelimeler": ["gomlek", "pantolon", "ayakkabi", "sapka", "eldiven", "kemer", "semsiye", "pamuk"]
+    },
+    {
+      "ad": "Yiyecek ve içecek",
+      "genel": false,
+      "kelimeler": ["yemek", "yemek_pisirmek", "kahvalti", "acikmak", "icmek", "cay", "sut", "bal", "seker", "corba", "et", "kiyma", "pastirma", "patates", "yumurta", "salca", "tatli", "un", "bardak", "catal", "caydanlik"]
+    },
+    {
+      "ad": "Okul ve iş",
+      "genel": false,
+      "kelimeler": ["okul", "ogretmen", "kitap", "kalem", "ezberlemek", "calismak", "emek", "mudur", "maas", "emekli", "terzi", "bilgi_vermek"]
+    },
+    {
+      "ad": "Para ve alışveriş",
+      "genel": false,
+      "kelimeler": ["para", "alisveris", "cuzdan", "kira", "senet", "vergi", "maas", "hediye"]
+    },
+    {
+      "ad": "Zaman ve günler",
+      "genel": false,
+      "kelimeler": ["zaman", "saat", "dakika", "tarih", "dun", "yarin", "gecmis", "pazartesi", "sali", "carsamba", "persembe", "cuma", "cumartesi", "pazar", "tatil", "bayram", "hep", "hic"]
+    },
+    {
+      "ad": "Yol ve yerler",
+      "genel": false,
+      "kelimeler": ["yol", "kavsak", "kopru", "benzin", "uzak", "yakin", "sinir", "turkiye", "bahce"]
+    },
+    {
+      "ad": "Duygu ve durum",
+      "genel": false,
+      "kelimeler": ["iyi", "kotu", "yorgun", "uzgun", "yalniz", "sevmek", "aglamak", "gulmek", "ilgilenmemek", "keske"]
+    },
+    {
+      "ad": "Doğa ve hayvanlar",
+      "genel": false,
+      "kelimeler": ["agac", "orman", "gol", "yildiz", "hayvan", "kopek", "fil"]
+    },
+    {
+      "ad": "Spor ve eğlence",
+      "genel": false,
+      "kelimeler": ["futbol", "sampiyon", "olimpiyat", "piknik", "fotograf"]
+    },
+    {
+      "ad": "Toplum ve inanç",
+      "genel": false,
+      "kelimeler": ["ataturk", "bayrak", "turkiye", "devlet", "savas", "helal", "oruc", "melek", "seytan"]
+    },
+    {
+      "ad": "Eylemler",
+      "genel": true,
+      "kelimeler": ["yapmak", "gormek", "bakmak", "gostermek", "soylemek", "getirmek", "degistirmek", "beklemek", "itmek", "devirmek", "kacmak", "acele"]
+    },
+    {
+      "ad": "Özellikler",
+      "genel": true,
+      "kelimeler": ["agir", "hafif", "zor", "yavas", "dolu", "cirkin", "akilli", "akilsiz", "ayni", "beraber", "hakli", "yanlis", "hata", "yasak", "serbest", "turuncu", "ses", "soz"]
+    },
+    {
+      "ad": "Kişiler ve sorular",
+      "genel": true,
+      "kelimeler": ["ben", "sen", "siz", "biz", "onlar", "kim", "nasil", "neden", "nerede", "var", "yok"]
+    }
+  ],
+  "cumle_kategorisi": {
+    "sen nasil": "Selamlaşma ve nezaket",
+    "sen kim": "Selamlaşma ve nezaket",
+    "sen nerede": "Selamlaşma ve nezaket",
+    "sen hakli": "Selamlaşma ve nezaket",
+    "ben iyi tesekkur": "Selamlaşma ve nezaket"
+  }
+}

@@ -25,13 +25,13 @@ void main() {
     final tum = KalipMotoru(veri, anahtarlar, supheliler: true).cumleler;
     final dart = {for (final c in tum) '${c.isaretler.map((i) => anahtarlar[i]).join(' ')}=${c.metin}'};
     final py = File('test/cumleler_python.txt').readAsLinesSync().where((l) => l.isNotEmpty).toSet();
-    expect(tum.length, 456);
+    expect(tum.length, 597);
     expect(dart, py);
   });
 
   test('supheli kaliplar varsayilan olarak kapali', () {
     expect(coz([isaret('anne'), isaret('ev'), isaret('var')]), isNull);
-    expect(motor.cumleler.length, lessThan(456));
+    expect(motor.cumleler.length, lessThan(597));
   });
 
   test('ilk tahmin yanlisken kalip dogru cumleyi bulur', () {

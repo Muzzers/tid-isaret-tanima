@@ -59,6 +59,7 @@ flutter:
   assets:
     - assets/reference.bin
     - assets/kaliplar.json
+    - assets/kategoriler.json
 
   # To add assets to your application, add an assets section, like this:
   # assets:
