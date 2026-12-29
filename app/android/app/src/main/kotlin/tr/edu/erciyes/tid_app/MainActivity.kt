@@ -46,16 +46,28 @@ class MainActivity : FlutterActivity() {
             } else if (call.method == "setContinuous") {
                 cameraView?.setContinuous(call.arguments as? Boolean ?: false)
                 result.success(null)
+            } else if (call.method == "setSentence") {
+                cameraView?.setSentence(call.arguments as? Boolean ?: false)
+                result.success(null)
+            } else if (call.method == "classifyRanges") {
+                val v = cameraView
+                if (v == null) result.success(null)
+                else v.classifyRanges(call.argument<Int>("stream") ?: -1, call.argument<List<Int>>("ranges") ?: emptyList(), result)
             } else if (call.method == "selftest") {
                 runSelfTest { result.success(it) }
             } else if (call.method == "signs") {
                 // sinif no sirasiyla Turkce yazim (signs.csv 4. sutun)
                 result.success(assets.open("signs.csv").bufferedReader().readLines().drop(1)
                     .map { line -> line.split(",").let { c -> c.getOrNull(3) ?: c[1].replace('_', ' ') } })
+            } else if (call.method == "signKeys") {
+                // sinif no sirasiyla kelime anahtarlari (assets/kaliplar.json bunlari kullanir)
+                result.success(assets.open("signs.csv").bufferedReader().readLines().drop(1).map { it.split(",")[1] })
             } else if (call.method == "saveLast") {
                 cameraView?.saveLast(call.arguments as? Map<*, *> ?: emptyMap<String, Any>(), result) ?: result.success(null)
             } else if (call.method == "speak") {
                 speak(call.arguments as? String ?: "", result)
+            } else if (call.method == "recordAuto") {
+                cameraView?.recordAuto(result) ?: result.success(null)
             } else if (call.method == "record") {
                 cameraView?.record(call.arguments as? Boolean ?: false, result) ?: result.success(null)
             } else result.notImplemented()

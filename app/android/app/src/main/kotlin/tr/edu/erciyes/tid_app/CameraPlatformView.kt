@@ -86,11 +86,13 @@ class CameraPlatformView(
                         if (pl.mode != 0) wantMode = 0
                         return@setAnalyzer
                     }
-                    if (recording) synchronized(recLock) {
-                        rec.add(SignClassifier.Sample(f.hands.toTypedArray(), f.pose, f.width, f.height))
+                    val now = System.nanoTime()
+                    val sample = SignClassifier.Sample(f.hands.toTypedArray(), f.pose, f.width, f.height, now)
+                    if (recording) {
+                        synchronized(recLock) { rec.add(sample) }
+                        otoBitis?.let { if (it.bitti(sample, now)) { otoBitis = null; otoBildir() } }
                     }
-                    if (continuous) tracker.add(
-                        SignClassifier.Sample(f.hands.toTypedArray(), f.pose, f.width, f.height), System.nanoTime())
+                    if (continuous) tracker.add(sample, now)
                     overlay.update(f.hands, f.pose, f.width, f.height)
                     report(f)
                 } finally {
@@ -109,6 +111,43 @@ class CameraPlatformView(
 
     fun setMode(m: Int) { wantMode = m }
 
+    /** Cumle modu ve surekli mod: kayit siniflandirilmaz, el yuksekligi Dart'a gider; parcalar [classifyRanges] ile sorulur. */
+    @Volatile private var sentence = false
+    fun setSentence(c: Boolean) { synchronized(recLock) { tracker.reset() }; tracker.sentence = c; sentence = c }
+
+    private val streams = LinkedHashMap<Int, List<SignClassifier.Sample>>()  // yalnizca classifyExec'te
+    private var streamNo = 0
+
+    private fun openStream(frames: List<SignClassifier.Sample>): Map<String, Any> {
+        val c = classifier ?: SignClassifier(context).also { classifier = it }
+        val id = ++streamNo
+        streams[id] = frames
+        while (streams.size > 3) streams.remove(streams.keys.first())
+        val t0 = frames[0].ns
+        return mapOf("stream" to id, "y" to c.wristHeights(frames), "t" to DoubleArray(frames.size) { (frames[it].ns - t0) / 1e9 })
+    }
+
+    /** [ranges] = [bas0, son0, bas1, son1 ...]; her aralik icin 226 olasilik. */
+    fun classifyRanges(id: Int, ranges: List<Int>, result: MethodChannel.Result) {
+        classifyExec.execute {
+            val reply: List<DoubleArray>? = try {
+                val frames = streams[id]
+                val c = classifier
+                if (frames == null || c == null) null else {
+                    val t0 = System.nanoTime()
+                    val r = ranges.chunked(2).map { (a, b) ->
+                        val p = c.probabilities(kirp(frames.subList(a, b)))
+                        DoubleArray(p.size) { p[it].toDouble() }
+                    }
+                    val oz = r.joinToString(" | ") { p -> val i = p.indices.maxByOrNull { p[it] }!!; "${c.nameOf(i)} %${(p[i] * 100).toInt()}" }
+                    android.util.Log.i("TIDAKIS", "$oz :: ${frames.size} kare, ${r.size} parca, ${(System.nanoTime() - t0) / 1_000_000} ms")
+                    r
+                }
+            } catch (e: Exception) { android.util.Log.w("TIDAKIS", "hata: $e"); null }
+            ContextCompat.getMainExecutor(context).execute { result.success(reply) }
+        }
+    }
+
     fun setContinuous(c: Boolean) { synchronized(recLock) { tracker.reset() }; continuous = c }
 
     /**
@@ -123,30 +162,30 @@ class CameraPlatformView(
         return if (k.size >= 8) k else frames
     }
 
-    /** Surekli modda bir segment kapaninca siniflandirir ve olay akisiyla Dart'a gonderir. */
+    /** Surekli modda bir bolum kapaninca Dart'a haber verir; icindeki isaretleri Dart ayirir (lib/cozucu.dart). */
     private fun classifySegment(frames: List<SignClassifier.Sample>) {
         classifyExec.execute {
-            try {
-                val c = classifier ?: SignClassifier(context).also { classifier = it }
-                val t0 = System.nanoTime()
-                val top = c.classify(kirp(frames))  // surekli modda da elle kayittaki gibi kirp
-                android.util.Log.i("TIDSEG", "tahmin: " + top.joinToString(" | ") { "${it.name} %${(it.prob * 100).toInt()}" } + " (kare=${frames.size})")
-                val seg = mapOf(
-                    "frames" to frames.size,
-                    "ms" to (System.nanoTime() - t0) / 1_000_000,
-                    "top" to top.map { mapOf("name" to it.name, "p" to it.prob.toDouble(), "id" to it.index) },
-                )
-                ContextCompat.getMainExecutor(context).execute { events()?.success(mapOf("segment" to seg)) }
-            } catch (e: Exception) {
-                ContextCompat.getMainExecutor(context).execute {
-                    events()?.success(mapOf("segment" to mapOf("error" to (e.message ?: e.toString()))))
-                }
-            }
+            val m = try { openStream(frames) } catch (e: Exception) { mapOf("error" to (e.message ?: e.toString())) }
+            ContextCompat.getMainExecutor(context).execute { events()?.success(mapOf("segment" to m)) }
         }
     }
 
+    @Volatile private var otoBitis: OtoBitis? = null
+
+    /** Kaydi baslatir; isaret bitince (ya da sure dolunca) Dart'a 'autoStop' haber verilir, kaydi Dart bitirir. */
+    fun recordAuto(result: MethodChannel.Result) {
+        synchronized(recLock) { rec.clear() }
+        otoBitis = OtoBitis(System.nanoTime())
+        recording = true
+        result.success(null)
+    }
+
+    private fun otoBildir() =
+        ContextCompat.getMainExecutor(context).execute { events()?.success(mapOf("autoStop" to true)) }
+
     /** Kaydi baslat / bitir; bitirince kare dizisini siniflandirip ilk 3 tahmini dondurur. */
     fun record(start: Boolean, result: MethodChannel.Result) {
+        otoBitis = null
         if (start) {
             synchronized(recLock) { rec.clear() }
             recording = true
@@ -169,16 +208,20 @@ class CameraPlatformView(
         }
         val kirpik = kirp(frames)
         classifyExec.execute {
-            val reply: Map<String, Any> = try {
+            val reply: Map<String, Any> = if (sentence) try { openStream(frames) } catch (e: Exception) {
+                mapOf("error" to "Siniflandirma hatasi: ${e.message}")
+            } else try {
                 val c = classifier ?: SignClassifier(context).also { classifier = it }
                 val t0 = System.nanoTime()
-                val top = c.classify(kirpik)
+                val probs = c.probabilities(kirpik)
+                val top = c.top(probs)
                 mapOf(
                     "frames" to frames.size,
                     "usedFrames" to kirpik.size,
                     "handFrames" to handFrames,
                     "ms" to (System.nanoTime() - t0) / 1_000_000,
                     "top" to top.map { mapOf("name" to it.name, "p" to it.prob.toDouble(), "id" to it.index) },
+                    "probs" to DoubleArray(probs.size) { probs[it].toDouble() },
                 )
             } catch (e: Exception) {
                 mapOf("error" to "Siniflandirma hatasi: ${e.message}")
@@ -224,9 +267,14 @@ class CameraPlatformView(
 
     private fun bind() {
         val p = provider ?: return
+        fun kameraVar(c: CameraSelector) = try { p.hasCamera(c) } catch (e: Exception) { false }
+        val istenen = if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+        val diger = if (front) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
+        // Istenen kamera yoksa cokmek yerine digerine gec
+        val sel = if (kameraVar(istenen)) istenen else if (kameraVar(diger)) diger else return
+        front = sel == CameraSelector.DEFAULT_FRONT_CAMERA
         overlay.mirror = front
         p.unbindAll()
-        val sel = if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
         p.bindToLifecycle(owner, sel, prev!!, analysis!!)
     }
 

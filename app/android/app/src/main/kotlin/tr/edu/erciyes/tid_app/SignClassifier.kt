@@ -19,22 +19,35 @@ import kotlin.math.sqrt
  * telefondaki dikdortgen goruntu arasindaki olcek farki ortadan kalkar.
  */
 class SignClassifier(context: Context) {
-    class Sample(val hands: Array<FloatArray?>, val pose: FloatArray?, val w: Int, val h: Int)
+    class Sample(val hands: Array<FloatArray?>, val pose: FloatArray?, val w: Int, val h: Int, val ns: Long = 0L)
     class Prediction(val name: String, val prob: Float, val index: Int)
 
     private val interpreter: Interpreter
     private val names: List<String>
+    private val outputs: Int
 
     init {
         val fd = context.assets.openFd("sign_model.tflite")
         val map: MappedByteBuffer = FileInputStream(fd.fileDescriptor).channel
             .map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.declaredLength)
         interpreter = Interpreter(map, Interpreter.Options().setNumThreads(2))
+        outputs = interpreter.getOutputTensor(0).shape()[1]
         names = context.assets.open("signs.csv").bufferedReader().readLines().drop(1)
             .map { line -> line.split(",").let { c -> c.getOrNull(3) ?: c[1].replace('_', ' ') } }  // 4. sutun: Turkce yazim
     }
 
-    fun classify(frames: List<Sample>, topK: Int = 3): List<Prediction> {
+    fun classify(frames: List<Sample>, topK: Int = 3): List<Prediction> = top(probabilities(frames), topK)
+
+    fun top(p: FloatArray, topK: Int = 3): List<Prediction> =
+        p.indices.sortedByDescending { p[it] }.take(topK).map { Prediction(names[it], p[it], it) }
+
+    fun nameOf(i: Int) = names[i]
+
+    /** Piksel noktalari ve kare basina omuz merkezi/olcegi. */
+    private class Points(val hands: Array<FloatArray>, val pose: Array<FloatArray>, val hok: Array<FloatArray>,
+                         val center: Array<FloatArray>, val scale: FloatArray)
+
+    private fun points(frames: List<Sample>): Points {
         val t = frames.size
         // [T, 2, 21, 2] el, [T, 7, 2] poz, [T, 2] el var mi
         val hands = Array(t) { FloatArray(84) }
@@ -74,6 +87,30 @@ class SignClassifier(context: Context) {
             val s = FloatArray(t) { scale[idx[it]] }
             for (i in 0 until t) { center[i] = c[i]; scale[i] = s[i] }
         }
+        return Points(hands, pose, hok, center, scale)
+    }
+
+    /**
+     * Kare basina en yukaridaki bilegin yuksekligi: omuz ortasindan asagi, omuz genisligi cinsinden; el yoksa 9.
+     * Cumle modunda isaretlerin olasi sinirlari bundan bulunur (lib/cozucu.dart).
+     */
+    fun wristHeights(frames: List<Sample>): DoubleArray {
+        val p = points(frames)
+        return DoubleArray(frames.size) { i ->
+            var y = 9f
+            for (s in 0 until 2) if (p.hok[i][s] > 0.5f) y = min(y, (p.hands[i][s * 42 + 1] - p.center[i][1]) / p.scale[i])
+            y.toDouble()
+        }
+    }
+
+    /**
+     * Butun kelimelerin olasiliklari. Modelin 227. ciktisi varsa "tek bir isaret degil" demektir; o pay
+     * kelimelere dagitilmaz, bu yuzden toplam 1'den kucuk olabilir.
+     */
+    fun probabilities(frames: List<Sample>): FloatArray {
+        val t = frames.size
+        val q = points(frames)
+        val hands = q.hands; val pose = q.pose; val hok = q.hok; val center = q.center; val scale = q.scale
 
         // normalize: (xy - merkez) / olcek; eksik el = 0
         for (i in 0 until t) {
@@ -98,13 +135,13 @@ class SignClassifier(context: Context) {
             for (s in 0 until 2) row[98 + s] = if (hok[lo][s] * (1 - w) + hok[hi][s] * w > 0.5f) 1f else 0f
         }
 
-        val out = Array(1) { FloatArray(names.size) }
+        val out = Array(1) { FloatArray(outputs) }
         interpreter.run(input, out)
         val logits = out[0]
         val mx = logits.max()
         val ex = FloatArray(logits.size) { exp(logits[it] - mx) }
         val sum = ex.sum()
-        return ex.indices.sortedByDescending { ex[it] }.take(topK).map { Prediction(names[it], ex[it] / sum, it) }
+        return FloatArray(names.size) { ex[it] / sum }
     }
 
     fun close() = interpreter.close()

@@ -1,0 +1,120 @@
+{
+  "aciklama": "Cumle modu kaliplari. Kelime adlari docs/SignList_ClassId_TR_EN.csv ile ayni. [KUME] = bosluk, {KUME.bicim} = o bosluktaki kelimenin Turkce bicimi. ben_eki: basa BEN gelebilir (BEN ANNE = annem). supheli: isaret dilinde boyle soylendigi dogrulanmadi.",
+  "kumeler": {
+    "KISI": {
+      "anne":    {"ad": "Annem",    "benli": "Annem"},
+      "baba":    {"ad": "Babam",    "benli": "Babam"},
+      "abla":    {"ad": "Ablam",    "benli": "Ablam"},
+      "agabey":  {"ad": "Ağabeyim", "benli": "Ağabeyim"},
+      "kardes":  {"ad": "Kardeşim", "benli": "Kardeşim"},
+      "dede":    {"ad": "Dedem",    "benli": "Dedem"},
+      "nine":    {"ad": "Ninem",    "benli": "Ninem"},
+      "arkadas": {"ad": "Arkadaşım", "benli": "Arkadaşım"},
+      "cocuk":   {"ad": "Çocuk",    "benli": "Çocuğum"},
+      "bebek":   {"ad": "Bebek",    "benli": "Bebeğim"}
+    },
+    "DURUM": {
+      "hasta":  {"o": "hasta",  "ben": "Hastayım"},
+      "yorgun": {"o": "yorgun", "ben": "Yorgunum"},
+      "iyi":    {"o": "iyi",    "ben": "İyiyim"},
+      "uzgun":  {"o": "üzgün",  "ben": "Üzgünüm"}
+    },
+    "FIIL": {
+      "aglamak":        {"o": "ağlıyor",        "ben": "Ağlıyorum"},
+      "calismak":       {"o": "çalışıyor",      "ben": "Çalışıyorum"},
+      "beklemek":       {"o": "bekliyor",       "ben": "Bekliyorum"},
+      "yemek_pisirmek": {"o": "yemek pişiriyor", "ben": "Yemek pişiriyorum"}
+    },
+    "ARANAN": {
+      "hastane":  {"ad": "Hastane"},
+      "doktor":   {"ad": "Doktor"},
+      "eczane":   {"ad": "Eczane"},
+      "ilac":     {"ad": "İlaç"},
+      "polis":    {"ad": "Polis"},
+      "tuvalet":  {"ad": "Tuvalet"},
+      "telefon":  {"ad": "Telefon"},
+      "anahtar":  {"ad": "Anahtar"},
+      "cuzdan":   {"ad": "Cüzdan"},
+      "kimlik":   {"ad": "Kimlik"},
+      "ogretmen": {"ad": "Öğretmen"},
+      "okul":     {"ad": "Okul"}
+    },
+    "SAGLIK": {
+      "hastane": {"ad": "hastane"},
+      "doktor":  {"ad": "doktor"},
+      "eczane":  {"ad": "eczane"},
+      "ilac":    {"ad": "ilaç"}
+    },
+    "YER": {
+      "ev":      {"ad": "Ev",      "de": "evde"},
+      "okul":    {"ad": "Okul",    "de": "okulda"},
+      "hastane": {"ad": "Hastane", "de": "hastanede"},
+      "eczane":  {"ad": "Eczane",  "de": "eczanede"}
+    },
+    "UZAKLIK": {"uzak": {"ad": "uzak"}, "yakin": {"ad": "yakın"}},
+    "VARLIK": {
+      "misafir": {"ad": "Misafir"},
+      "para":    {"ad": "Param"},
+      "ilac":    {"ad": "İlacım"}
+    },
+    "VARYOK": {
+      "var": {"ad": "var", "yer": ""},
+      "yok": {"ad": "yok", "yer": " yok"}
+    },
+    "GUN": {
+      "yarin":     {"ad": "Yarın"},
+      "pazartesi": {"ad": "Pazartesi"},
+      "sali":      {"ad": "Salı"},
+      "carsamba":  {"ad": "Çarşamba"},
+      "persembe":  {"ad": "Perşembe"},
+      "cuma":      {"ad": "Cuma"},
+      "cumartesi": {"ad": "Cumartesi"},
+      "pazar":     {"ad": "Pazar"}
+    },
+    "ETKINLIK": {
+      "okul":   {"ad": "okul"},
+      "dugun":  {"ad": "düğün"},
+      "piknik": {"ad": "piknik"}
+    },
+    "CEVAP": {
+      "tamam": {"ad": "Tamam"},
+      "evet":  {"ad": "Evet"},
+      "hayir": {"ad": "Hayır"}
+    }
+  },
+  "kaliplar": [
+    {"isaret": "yardim",        "cikti": "Yardım edin!"},
+    {"isaret": "gecmis_olsun",  "cikti": "Geçmiş olsun."},
+    {"isaret": "afiyet_olsun",  "cikti": "Afiyet olsun."},
+    {"isaret": "hoscakal",      "cikti": "Hoşça kal."},
+    {"isaret": "selam",         "cikti": "Selam!"},
+
+    {"isaret": "[ARANAN] nerede",           "cikti": "{ARANAN.ad} nerede?"},
+    {"isaret": "[KISI] nerede",             "cikti": "{KISI.ad} nerede?", "ben_eki": true},
+    {"isaret": "ben hasta [SAGLIK] nerede", "cikti": "Hastayım, {SAGLIK.ad} nerede?"},
+
+    {"isaret": "ben [DURUM]",      "cikti": "{DURUM.ben}."},
+    {"isaret": "ben [FIIL]",       "cikti": "{FIIL.ben}."},
+    {"isaret": "ben acikmak",      "cikti": "Acıktım."},
+    {"isaret": "ben ozur_dilemek", "cikti": "Özür dilerim."},
+    {"isaret": "ben cay icmek",    "cikti": "Çay içiyorum."},
+    {"isaret": "ben sen sevmek",   "cikti": "Seni seviyorum."},
+
+    {"isaret": "sen nasil",         "cikti": "Nasılsın?"},
+    {"isaret": "sen kim",           "cikti": "Sen kimsin?"},
+    {"isaret": "ben iyi tesekkur",  "cikti": "İyiyim, teşekkür ederim."},
+    {"isaret": "[CEVAP] tesekkur",  "cikti": "{CEVAP.ad}, teşekkürler."},
+
+    {"isaret": "[KISI] nasil",          "cikti": "{KISI.ad} nasıl?", "ben_eki": true},
+    {"isaret": "[KISI] [DURUM]",        "cikti": "{KISI.ad} {DURUM.o}.", "ben_eki": true},
+    {"isaret": "[KISI] [FIIL]",         "cikti": "{KISI.ad} {FIIL.o}.", "ben_eki": true,
+     "haric": ["bebek calismak", "bebek yemek_pisirmek", "cocuk calismak", "cocuk yemek_pisirmek"]},
+    {"isaret": "[KISI] [YER] [VARYOK]", "cikti": "{KISI.ad} {YER.de}{VARYOK.yer}.", "ben_eki": true, "supheli": true,
+     "haric": ["bebek okul var", "bebek okul yok"]},
+
+    {"isaret": "[VARLIK] [VARYOK]",         "cikti": "{VARLIK.ad} {VARYOK.ad}."},
+    {"isaret": "[YER] [UZAKLIK]",           "cikti": "{YER.ad} {UZAKLIK.ad}.", "haric": ["okul yakin"]},
+    {"isaret": "[GUN] tatil",               "cikti": "{GUN.ad} tatil."},
+    {"isaret": "[GUN] [ETKINLIK] [VARYOK]", "cikti": "{GUN.ad} {ETKINLIK.ad} {VARYOK.ad}."}
+  ]
+}

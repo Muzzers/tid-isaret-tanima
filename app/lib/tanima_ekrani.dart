@@ -2,12 +2,17 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'ayarlar_ekrani.dart';
+import 'cozucu.dart';
 import 'durum.dart';
+import 'kalip.dart';
 import 'kamera.dart';
+import 'ortak.dart';
 
-/// Canli tanima. Ekranin ustu kamera, alti eski surumdeki gibi bilgi alani: mod secimi, metin ya da
-/// son tahminin ilk 3 adayi, guven esigi ve "Hiz ayarlari ve olcumler". Kamera, MediaPipe ve model
-/// Kotlin'de calisir; buraya yalnizca ozet bilgiler ve tahminler gelir (PLAN.md P-05).
+/// Canli tanima. Ustte kamera, altta sonuc. Iki mod var:
+/// Kelime: her isaret bir kelime; yanlissa diger adaylardan birine dokunulur.
+/// Cumle: isaretler tek kayitta art arda yapilir; cozucu isaretleri ayirip bilinen bir Turkce cumle kurar.
+/// Kamera, MediaPipe ve model Kotlin'de calisir; buraya yalnizca ozet ve tahminler gelir (PLAN.md P-05).
 class TanimaEkrani extends StatefulWidget {
   const TanimaEkrani({super.key});
 
@@ -18,11 +23,10 @@ class TanimaEkrani extends StatefulWidget {
 class _TanimaEkraniState extends State<TanimaEkrani> {
   StreamSubscription<Map>? _abone;
   Map _istat = const {};
-  bool _kayitta = false;
-  Map? _elle; // tek isaret modunda son kaydin sonucu
-  String _son = '';
-  int _reddedilen = 0;
-  String _ozTest = '';
+  bool _kayitta = false, _bekliyor = false;
+  String _hata = '';
+  Isaret? _isaret; // kelime modunda son taninan isaret
+  Parca? _eklenen; // o isaret icin metne eklenen parca (aday secilince degistirilir)
 
   @override
   void initState() {
@@ -30,8 +34,8 @@ class _TanimaEkraniState extends State<TanimaEkrani> {
     _abone = olayAkisi.listen((m) {
       if (!mounted) return;
       if (m['segment'] != null) {
-        _segment(m['segment'] as Map);
-      } else {
+        _sonuc(m['segment'] as Map);
+      } else if (m['fps'] != null) {
         setState(() => _istat = m);
       }
     });
@@ -43,340 +47,429 @@ class _TanimaEkraniState extends State<TanimaEkrani> {
     super.dispose();
   }
 
-  String _bicim(Map m) => '${m['name']} %${((m['p'] as num) * 100).toStringAsFixed(0)}';
-
-  /// Esigi gecen tahmin metne eklenir (Metin sekmesiyle ortak).
-  bool _uygula(Map r) {
-    final ilk = (r['top'] as List).cast<Map>().first;
-    if ((ilk['p'] as num) >= durum.esik) {
-      durum.ekle('${ilk['name']}');
-      return true;
+  /// Birden cok isaret icerebilen kayit: olasi parcalar modele sorulur, en tutarli dizi secilir.
+  Future<void> _akis(Map r) async {
+    final y = (r['y'] as List).cast<double>(), t = (r['t'] as List).cast<double>();
+    Future<List<List<double>>?> sor(AkisBolumu b) async {
+      final p = await kontrol.invokeListMethod<List>('classifyRanges', {
+        'stream': r['stream'],
+        'ranges': [
+          for (final x in b.parcalar) ...[x.bas, x.son],
+        ],
+      });
+      return p?.map((x) => x.cast<double>()).toList();
     }
-    _reddedilen++;
-    return false;
+
+    var bulundu = true;
+    if (durum.cumleModu) {
+      bulundu = await durum.akisCoz(y, t, sor);
+    } else {
+      // Surekli kelime modu: bolumdeki isaretler sirayla; sonuncusu ekranda duzeltilebilir kalir.
+      var b = AkisCozucu.bol(y, t);
+      var p = b.parcalar.isEmpty ? null : await sor(b);
+      if (p != null && AkisCozucu.atlanan(b, AkisCozucu.serbest(b, p)) >= AkisCozucu.enCokAtlanan) {
+        final b2 = AkisCozucu.bol(y, t, ek: true);
+        final p2 = b2.dilim > b.dilim ? await sor(b2) : null;
+        if (p2 != null) (b, p) = (b2, p2);
+      }
+      if (p != null && mounted) {
+        for (final q in AkisCozucu.serbest(b, p)) {
+          _kelime(Isaret(p[q]));
+        }
+      }
+    }
+    if (!mounted) return;
+    setState(
+      () => _hata = bulundu || durum.surekli
+          ? ''
+          : 'İşaret bulunamadı. Ellerinizi göğüs hizasına kaldırarak yeniden deneyin.',
+    );
   }
 
-  void _segment(Map r) {
+  Future<void> _sonuc(Map r) async {
+    if (r['stream'] != null) return _akis(r);
     setState(() {
-      if (r['error'] != null) {
-        _son = '${r['error']}';
-        return;
-      }
-      final ilk = (r['top'] as List).cast<Map>().first;
-      _son = _uygula(r) ? _bicim(ilk) : 'Emin değilim (en yakın: ${_bicim(ilk)})';
+      _hata = '${r['error'] ?? ''}';
+      if (_hata.isNotEmpty) return;
+      final i = Isaret((r['probs'] as List).cast<double>());
+      _kelime(i);
     });
   }
 
-  String _elleMetni() {
-    if (_kayitta) return 'Kaydediliyor… ${_istat['recFrames'] ?? 0} kare. İşareti yapın, bitince "Bitir ve tanı"ya basın.';
-    final r = _elle;
-    if (r == null) return 'İşareti yapmadan önce kaydı başlatın.';
-    if (r['error'] != null) return '${r['error']}';
-    final top = (r['top'] as List).cast<Map>();
-    final satirlar = top.map(_bicim).join('\n');
-    final ayrinti = '\n${r['frames']} kare'
-        '${r['handFrames'] != null ? ', elin göründüğü ${r['handFrames']}' : ''} · ${r['ms']} ms';
-    return ((top.first['p'] as num) < durum.esik ? 'Emin değilim.\n' : '') + satirlar + ayrinti;
+  /// Kelime modunda taninan isaret; esigi gecerse metne eklenir, gecmezse kullanici adaydan secer.
+  void _kelime(Isaret i) {
+    _isaret = i;
+    _eklenen = null;
+    final k = i.enIyi;
+    if (i.p[k] >= durum.esik) _kelimeSec(k);
+  }
+
+  /// Bu isaret icin metne [k] yazilir; daha once baska bir aday eklendiyse onun yerine gecer.
+  void _kelimeSec(int k) {
+    _isaret!.secim = k;
+    final e = _eklenen;
+    if (e != null && durum.parcalar.contains(e)) {
+      durum.ayarla(() => e.metin = durum.isaretler[k]);
+    } else {
+      _eklenen = durum.ekle(durum.isaretler[k]);
+    }
   }
 
   Future<void> _kayit() async {
     if (!_kayitta) {
       setState(() {
         _kayitta = true;
-        _elle = null;
+        _hata = '';
+        _isaret = null;
+        _eklenen = null;
       });
       await kontrol.invokeMethod('record', true);
-    } else {
-      setState(() => _kayitta = false);
-      final r = await kontrol.invokeMethod<Map>('record', false);
-      if (!mounted) return;
-      setState(() {
-        _elle = r;
-        if (r != null && r['error'] == null) _uygula(r);
-      });
+      return;
     }
-  }
-
-  void _surekli(bool s) {
-    durum.ayarla(() => durum.surekli = s);
-    kontrol.invokeMethod('setContinuous', s);
     setState(() {
       _kayitta = false;
-      _elle = null;
+      _bekliyor = true;
     });
+    final r = await kontrol.invokeMethod<Map>('record', false);
+    if (r != null && mounted) await _sonuc(r);
+    if (mounted) setState(() => _bekliyor = false);
   }
 
-  void _kameraDegistir() {
+  void _modSec(bool cumle) => setState(() {
+    durum.ayarla(() => durum.cumleModu = cumle);
+    kontrol.invokeMethod('setSentence', cumle);
+    _hata = '';
+  });
+
+  void _surekli(bool s) => setState(() {
+    durum.ayarla(() => durum.surekli = s);
+    kontrol.invokeMethod('setContinuous', s);
+    _hata = '';
+  });
+
+  void _kameraDegistir() => setState(() {
     durum.ayarla(() => durum.onKamera = !durum.onKamera);
     kontrol.invokeMethod('setLens', durum.onKamera);
-    setState(() {});
-  }
+  });
 
-  Future<void> _ozTestCalistir() async {
-    setState(() => _ozTest = 'Öz-test çalışıyor…');
-    final r = await kontrol.invokeMethod<Map>('selftest');
-    if (!mounted || r == null) return;
-    setState(() => _ozTest = r['error'] != null
-        ? '${r['error']}'
-        : 'Öz-test: ${r['n']} örnek, doğruluk %${((r['accuracy'] as double) * 100).toStringAsFixed(1)}, '
-            'Python ile aynı tahmin %${((r['agreePython'] as double) * 100).toStringAsFixed(1)}, '
-            '${(r['msPerSample'] as double).toStringAsFixed(1)} ms/örnek');
+  Future<void> _ayarlar() async {
+    // Ayarlar acikken surekli mod arkada isaret toplamasin.
+    if (durum.surekli) kontrol.invokeMethod('setContinuous', false);
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AyarlarEkrani()));
+    if (!mounted) return;
+    if (durum.surekli) kontrol.invokeMethod('setContinuous', true);
+    setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
     final renk = tema.colorScheme;
-    final m = _istat;
-    final hal = switch (m['state']) {
-      'isaret' => 'İşaret algılanıyor…',
-      'bekliyor' => 'Bekliyor (elleri kaldırın)',
-      _ => '',
-    };
+    final mesgul = _kayitta || _bekliyor;
     return Scaffold(
-      appBar: AppBar(title: const Text('Tanı'), actions: [
-        IconButton(tooltip: 'Öz-test', icon: const Icon(Icons.fact_check_outlined), onPressed: _ozTestCalistir),
-        IconButton(
-          tooltip: durum.onKamera ? 'Arka kameraya geç' : 'Ön kameraya geç',
-          icon: Icon(durum.onKamera ? Icons.camera_rear_outlined : Icons.camera_front_outlined),
-          onPressed: _kameraDegistir,
-        ),
-      ]),
+      appBar: AppBar(
+        title: const Text('Tanı'),
+        actions: [
+          IconButton(
+            tooltip: durum.onKamera ? 'Arka kameraya geç' : 'Ön kameraya geç',
+            icon: const Icon(Icons.cameraswitch_outlined),
+            onPressed: mesgul ? null : _kameraDegistir,
+          ),
+          IconButton(
+            tooltip: 'Ayarlar',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: mesgul ? null : _ayarlar,
+          ),
+        ],
+      ),
       body: KameraIzni(
-        child: Column(children: [
-          Expanded(
-            flex: 5,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(20),
-                child: Stack(fit: StackFit.expand, children: [
-                  KameraGorunumu(surekli: durum.surekli),
-                  Positioned(left: 10, top: 10, child: _Rozet(istat: m, kayitta: _kayitta)),
-                ]),
+        child: Column(
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(20),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      KameraGorunumu(surekli: durum.surekli, cumle: durum.cumleModu),
+                      Positioned(
+                        left: 10,
+                        top: 10,
+                        child: _Rozet(istat: _istat, kayitta: _kayitta),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
-          ),
-          Expanded(
-            flex: 5,
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                SegmentedButton<bool>(
-                  segments: const [
-                    ButtonSegment(value: false, label: Text('Elle kaydet'), icon: Icon(Icons.touch_app_outlined)),
-                    ButtonSegment(value: true, label: Text('Sürekli'), icon: Icon(Icons.all_inclusive)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SegmentedButton<bool>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(value: false, label: Text('Kelime')),
+                        ButtonSegment(value: true, label: Text('Cümle')),
+                      ],
+                      selected: {durum.cumleModu},
+                      onSelectionChanged: mesgul ? null : (s) => _modSec(s.first),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  FilterChip(
+                    label: const Text('Sürekli'),
+                    tooltip: 'Düğmeye basmadan, elleri kaldırınca kendiliğinden tanır',
+                    selected: durum.surekli,
+                    onSelected: mesgul ? null : _surekli,
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListenableBuilder(
+                listenable: durum,
+                builder: (_, _) => ListView(
+                  padding: const EdgeInsets.all(12),
+                  children: [
+                    if (_hata.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Text(_hata, style: tema.textTheme.bodyLarge?.copyWith(color: renk.error)),
+                      ),
+                    durum.cumleModu ? _CumleKarti(ipucu: _ipucu) : _kelimeKarti(tema),
+                    if (durum.parcalar.isNotEmpty) ...[const SizedBox(height: 10), const _MetinKarti()],
                   ],
-                  selected: {durum.surekli},
-                  onSelectionChanged: (s) => _surekli(s.first),
                 ),
-                const SizedBox(height: 12),
-                if (durum.surekli) ...[
-                  _Kart(
-                    baslik: 'Metin',
-                    ikon: Icons.subject,
-                    sag: hal.isEmpty ? null : _Etiket(hal, m['state'] == 'isaret' ? renk.primary : renk.outline),
-                    child: ListenableBuilder(
-                      listenable: durum,
-                      builder: (_, _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(durum.kelimeler.isEmpty ? '(henüz yok)' : durum.kelimeler.join(' '),
-                            style: tema.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600)),
-                        const SizedBox(height: 10),
-                        Row(children: [
-                          Expanded(
-                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              if (_son.isNotEmpty) Text('Son: $_son', style: tema.textTheme.bodyMedium),
-                              Text('Reddedilen: $_reddedilen',
-                                  style: tema.textTheme.bodySmall?.copyWith(color: renk.onSurfaceVariant)),
-                            ]),
-                          ),
-                          TextButton.icon(
-                            onPressed: () => setState(() {
-                              durum.temizle();
-                              _son = '';
-                              _reddedilen = 0;
-                            }),
-                            icon: const Icon(Icons.delete_outline),
-                            label: const Text('Temizle'),
-                          ),
-                        ]),
-                      ]),
-                    ),
-                  ),
-                ] else ...[
-                  _Kart(
-                    baslik: 'Sonuç',
-                    ikon: Icons.insights_outlined,
-                    sag: _elleEtiketi(renk),
-                    child: _elleIcerik(tema),
-                  ),
-                  const SizedBox(height: 12),
-                  FilledButton.icon(
-                    onPressed: _kayit,
-                    icon: Icon(_kayitta ? Icons.stop_rounded : Icons.fiber_manual_record),
-                    label: Text(_kayitta ? 'Bitir ve tanı' : 'İşareti kaydet'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: _kayitta ? renk.error : null,
-                      foregroundColor: _kayitta ? renk.onError : null,
-                      minimumSize: const Size.fromHeight(54),
-                      textStyle: tema.textTheme.titleMedium,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                    ),
-                  ),
-                ],
-                if (_ozTest.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  _Kart(baslik: 'Öz-test', ikon: Icons.fact_check_outlined, child: Text(_ozTest)),
-                ],
-                const SizedBox(height: 12),
-                _Kart(
-                  baslik: 'Güven eşiği',
-                  ikon: Icons.tune,
-                  sag: _Etiket('%${(durum.esik * 100).round()}', renk.primary),
-                  child: Slider(
-                    min: 0.3,
-                    max: 0.9,
-                    divisions: 12,
-                    value: durum.esik,
-                    label: '%${(durum.esik * 100).round()}',
-                    onChanged: (v) => setState(() => durum.ayarla(() => durum.esik = v)),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                _OlcumKarti(istat: m),
-              ]),
+              ),
             ),
-          ),
-        ]),
+            if (!durum.surekli)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                child: FilledButton.icon(
+                  onPressed: _bekliyor ? null : _kayit,
+                  icon: Icon(_kayitta ? Icons.stop_rounded : Icons.fiber_manual_record),
+                  label: Text(
+                    _bekliyor
+                        ? 'Tanınıyor…'
+                        : _kayitta
+                        ? 'Bitir ve tanı'
+                        : durum.cumleModu
+                        ? 'Cümleyi kaydet'
+                        : 'İşareti kaydet',
+                  ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _kayitta ? renk.error : null,
+                    foregroundColor: _kayitta ? renk.onError : null,
+                    minimumSize: const Size.fromHeight(54),
+                    textStyle: tema.textTheme.titleMedium,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget? _elleEtiketi(ColorScheme renk) {
-    if (_kayitta) return _Etiket('Kaydediliyor', renk.error);
-    final r = _elle;
-    if (r == null || r['error'] != null) return null;
-    final p = ((r['top'] as List).first as Map)['p'] as num;
-    return p >= durum.esik ? _Etiket('Kabul edildi', Colors.green) : _Etiket('Emin değilim', Colors.amber.shade700);
-  }
-
-  Widget _elleIcerik(ThemeData tema) {
-    final r = _elle;
-    if (_kayitta || r == null || r['error'] != null) {
-      return Text(_elleMetni(), style: tema.textTheme.titleMedium);
+  String get _ipucu {
+    if (_kayitta) {
+      return '${durum.cumleModu ? 'İşaretleri art arda' : 'İşareti'} yapın, bitince "Bitir ve tanı"ya basın.';
     }
-    final top = (r['top'] as List).cast<Map>();
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      for (final (i, t) in top.indexed) _AdaySatiri(sira: i + 1, ad: '${t['name']}', p: (t['p'] as num).toDouble()),
-      const SizedBox(height: 6),
-      Text(
-        '${r['frames']} kare${r['usedFrames'] != null && r['usedFrames'] != r['frames'] ? ' (modele ${r['usedFrames']})' : ''}'
-        '${r['handFrames'] != null ? ' · elin göründüğü ${r['handFrames']}' : ''} · ${r['ms']} ms',
-        style: tema.textTheme.bodySmall?.copyWith(color: tema.colorScheme.onSurfaceVariant),
-      ),
-    ]);
+    if (durum.surekli) {
+      return _istat['state'] == 'isaret'
+          ? 'İşaret algılanıyor…'
+          : durum.cumleModu
+          ? 'İşaretleri art arda yapın, cümle bitince ellerinizi 2-3 saniye indirin.'
+          : 'İşareti yapın, sonra ellerinizi kısa süre indirin.';
+    }
+    return durum.cumleModu
+        ? 'Kaydı başlatıp işaretleri art arda yapın. Her işaretten sonra ellerinizi biraz indirmek sonucu iyileştirir.'
+        : 'Kaydı başlatıp işareti yapın.';
   }
-}
 
-/// Basligi ve ikonu olan yuvarlak kenarli bilgi karti.
-class _Kart extends StatelessWidget {
-  final String baslik;
-  final IconData ikon;
-  final Widget? sag;
-  final Widget child;
-
-  const _Kart({required this.baslik, required this.ikon, required this.child, this.sag});
-
-  @override
-  Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-      decoration: BoxDecoration(
-        color: tema.colorScheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: tema.colorScheme.outlineVariant.withValues(alpha: 0.5)),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Icon(ikon, size: 18, color: tema.colorScheme.primary),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(baslik,
-                style: tema.textTheme.labelLarge?.copyWith(color: tema.colorScheme.onSurfaceVariant)),
+  Widget _kelimeKarti(ThemeData tema) {
+    final i = _isaret;
+    if (i == null || durum.isaretler.isEmpty) {
+      return Kart(
+        baslik: 'Sonuç',
+        ikon: Icons.insights_outlined,
+        child: Text(_ipucu, style: tema.textTheme.titleMedium),
+      );
+    }
+    final secili = _eklenen != null && durum.parcalar.contains(_eklenen) ? i.secim : null;
+    final ilk = i.ilk(3);
+    if (secili != null && !ilk.contains(secili)) ilk.add(secili);
+    return Kart(
+      baslik: secili == null ? 'Emin değilim, doğrusuna dokunun' : 'Metne eklendi, yanlışsa doğrusuna dokunun',
+      ikon: secili == null ? Icons.help_outline : Icons.check,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (sira, no) in ilk.indexed)
+            AdaySatiri(
+              no: no,
+              p: i.p[no],
+              ilk: sira == 0,
+              secili: no == secili,
+              onTap: () => setState(() => _kelimeSec(no)),
+            ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: () async {
+                final k = await adaySec(context, i, secili: secili);
+                if (k != null && mounted && identical(i, _isaret)) setState(() => _kelimeSec(k));
+              },
+              child: const Text('Diğer adaylar'),
+            ),
           ),
-          ?sag,
-        ]),
-        const SizedBox(height: 10),
-        child,
-      ]),
+        ],
+      ),
     );
   }
 }
 
-class _Etiket extends StatelessWidget {
-  final String metin;
-  final Color renk;
-
-  const _Etiket(this.metin, this.renk);
+/// Biriken metin ve son parcayi geri alma.
+class _MetinKarti extends StatelessWidget {
+  const _MetinKarti();
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        decoration: BoxDecoration(color: renk.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(20)),
-        child: Text(metin, style: TextStyle(color: renk, fontWeight: FontWeight.w600, fontSize: 12)),
-      );
+  Widget build(BuildContext context) => Kart(
+    baslik: 'Metin',
+    ikon: Icons.subject,
+    sag: TextButton.icon(
+      onPressed: () => durum.sil(durum.parcalar.length - 1),
+      icon: const Icon(Icons.undo, size: 18),
+      label: const Text('Geri al'),
+    ),
+    child: Text(durum.metin, style: Theme.of(context).textTheme.titleLarge),
+  );
 }
 
-/// Bir tahmin adayi: sira, kelime, olasilik cubugu ve yuzde.
-class _AdaySatiri extends StatelessWidget {
-  final int sira;
-  final String ad;
-  final double p;
+/// Kurulmakta olan cumle: isaret kutucuklari ve kaliptan cikan Turkce cumle.
+class _CumleKarti extends StatelessWidget {
+  final String ipucu;
 
-  const _AdaySatiri({required this.sira, required this.ad, required this.p});
+  const _CumleKarti({required this.ipucu});
+
+  Future<void> _duzelt(BuildContext context, Isaret i, int gorunen) async {
+    final k = await adaySec(context, i, secili: gorunen, kaldirilabilir: true);
+    if (k == null) return;
+    durum.ayarla(() {
+      k < 0 ? durum.dizi.remove(i) : i.secim = k;
+      durum.oneriler = const [];
+    });
+  }
+
+  void _degistir(void Function() f) => durum.ayarla(() {
+    f();
+    durum.oneriler = const [];
+  });
+
+  void _ekle(List<String> parcalar) {
+    _degistir(durum.dizi.clear);
+    parcalar.forEach(durum.ekle);
+  }
 
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
-    final ilk = sira == 1;
-    final renk = !ilk
-        ? tema.colorScheme.outline
-        : (p >= durum.esik ? Colors.green : Colors.amber.shade700);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(children: [
-        SizedBox(
-          width: 22,
-          child: Text('$sira', style: tema.textTheme.bodySmall?.copyWith(color: tema.colorScheme.onSurfaceVariant)),
-        ),
-        Expanded(
-          flex: 4,
-          child: Text(ad,
-              overflow: TextOverflow.ellipsis,
-              style: ilk
-                  ? tema.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)
-                  : tema.textTheme.bodyLarge),
-        ),
-        Expanded(
-          flex: 5,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: p.clamp(0, 1),
-              minHeight: ilk ? 8 : 6,
-              color: renk,
-              backgroundColor: tema.colorScheme.surfaceContainerHighest,
-            ),
+    final renk = tema.colorScheme;
+    final dizi = durum.dizi, motor = durum.motor;
+    if (dizi.isEmpty || motor == null) {
+      return Kart(
+        baslik: 'Cümle',
+        ikon: Icons.short_text,
+        child: Text(ipucu, style: tema.textTheme.titleMedium),
+      );
+    }
+    final cozum = motor.coz(dizi);
+    final cumle = cozum.cumle;
+    final oneriler = {
+      for (final (m, d) in durum.oneriler) m: d,
+      for (final o in cozum.oneriler) o.metin: [for (final (i, x) in dizi.indexed) Isaret(x.p, secim: o.isaretler[i])],
+    }.entries.map((e) => (e.key, e.value)).take(3).toList();
+    final gorunen = [for (final (i, x) in dizi.indexed) cumle?.isaretler[i] ?? x.enIyi];
+    return Kart(
+      baslik: 'Cümle',
+      ikon: Icons.short_text,
+      sag: TextButton.icon(
+        onPressed: () => _degistir(dizi.removeLast),
+        icon: const Icon(Icons.undo, size: 18),
+        label: const Text('Geri al'),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final (i, x) in dizi.indexed)
+                ActionChip(
+                  label: Text(durum.isaretler[gorunen[i]]),
+                  avatar: Icon(cumle != null || x.secim != null ? Icons.check : Icons.help_outline, size: 18),
+                  tooltip: 'Değiştir ya da kaldır',
+                  onPressed: () => _duzelt(context, x, gorunen[i]),
+                ),
+            ],
           ),
-        ),
-        SizedBox(
-          width: 52,
-          child: Text('%${(p * 100).toStringAsFixed(0)}',
-              textAlign: TextAlign.right,
-              style: tema.textTheme.bodyMedium?.copyWith(fontWeight: ilk ? FontWeight.w600 : null)),
-        ),
-      ]),
+          const SizedBox(height: 8),
+          if (cumle != null) ...[
+            Text(cumle.metin, style: tema.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600)),
+            if (cozum.devamEdebilir)
+              Text(
+                'Bitmediyse sıradaki işareti yapın.',
+                style: tema.textTheme.bodySmall?.copyWith(color: renk.onSurfaceVariant),
+              ),
+            const SizedBox(height: 8),
+            FilledButton.tonalIcon(
+              onPressed: () => _ekle([cumle.metin]),
+              icon: const Icon(Icons.add),
+              label: const Text('Cümleyi metne ekle'),
+            ),
+          ] else ...[
+            Text(
+              cozum.devamEdebilir
+                  ? 'Cümle henüz tamamlanmadı, sıradaki işareti yapın.'
+                  : 'Bu işaretler bilinen bir cümleye uymuyor. Yanlış kelimeye dokunup düzeltebilirsiniz.',
+              style: tema.textTheme.bodyLarge,
+            ),
+            if (oneriler.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text('Bunu mu demek istediniz?', style: tema.textTheme.labelLarge),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final (metin, yeni) in oneriler)
+                    ActionChip(
+                      label: Text(metin),
+                      onPressed: () => durum.ayarla(() {
+                        durum.dizi
+                          ..clear()
+                          ..addAll(yeni);
+                        durum.oneriler = const [];
+                      }),
+                    ),
+                ],
+              ),
+            ],
+            Wrap(
+              children: [
+                TextButton(
+                  onPressed: () => _ekle([for (final k in gorunen) durum.isaretler[k]]),
+                  child: const Text('Kelime kelime ekle'),
+                ),
+                TextButton(onPressed: () => _degistir(dizi.clear), child: const Text('Temizle')),
+              ],
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -391,105 +484,23 @@ class _Rozet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final el = istat['hands'] ?? 0;
-    final metin = kayitta ? 'Kaydediliyor · ${istat['recFrames'] ?? 0} kare' : (el == 0 ? 'El görünmüyor' : '$el el görünüyor');
+    final metin = kayitta
+        ? 'Kaydediliyor · ${istat['recFrames'] ?? 0} kare'
+        : (el == 0 ? 'El görünmüyor' : '$el el görünüyor');
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: (kayitta ? Colors.red : Colors.black).withValues(alpha: 0.6),
         borderRadius: BorderRadius.circular(20),
       ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(kayitta ? Icons.fiber_manual_record : Icons.back_hand_outlined, size: 14, color: Colors.white),
-        const SizedBox(width: 6),
-        Text(metin, style: const TextStyle(color: Colors.white)),
-      ]),
-    );
-  }
-}
-
-/// "Hiz ayarlari ve olcumler": islemci secimi ve anlik olcumler.
-class _OlcumKarti extends StatelessWidget {
-  final Map istat;
-
-  const _OlcumKarti({required this.istat});
-
-  @override
-  Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    final m = istat;
-    String f0(String k) => (m[k] as num?)?.toStringAsFixed(0) ?? '-';
-    final fps = (m['fps'] as num?)?.toStringAsFixed(1) ?? '-';
-    final taraf = (m['sides'] as String?)?.isEmpty ?? true ? 'yok' : m['sides'];
-    return Container(
-      decoration: BoxDecoration(
-        color: tema.colorScheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: tema.colorScheme.outlineVariant.withValues(alpha: 0.5)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: ExpansionTile(
-        leading: Icon(Icons.speed, color: tema.colorScheme.primary),
-        title: const Text('Hız ayarları ve ölçümler'),
-        subtitle: Text('FPS $fps', style: tema.textTheme.bodySmall),
-        shape: const Border(),
-        collapsedShape: const Border(),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          StatefulBuilder(
-            builder: (context, yenile) => SegmentedButton<int>(
-              segments: const [
-                ButtonSegment(value: 0, label: Text('CPU')),
-                ButtonSegment(value: 1, label: Text('El GPU')),
-                ButtonSegment(value: 2, label: Text('GPU')),
-              ],
-              selected: {durum.hizModu},
-              onSelectionChanged: (s) {
-                yenile(() => durum.ayarla(() => durum.hizModu = s.first));
-                kontrol.invokeMethod('setMode', s.first);
-              },
-            ),
-          ),
-          const SizedBox(height: 12),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            _Olcu('FPS', fps),
-            _Olcu('Çıkarım', '${f0('inferMs')} ms'),
-            _Olcu('El', '${f0('handMs')} ms'),
-            _Olcu('Poz', '${f0('poseMs')} ms'),
-            _Olcu('Dönüşüm', '${f0('convMs')} ms'),
-          ]),
-          const SizedBox(height: 12),
-          Text(
-            '${m['delegate'] ?? '-'}\n'
-            '${durum.onKamera ? "Ön" : "Arka"} kamera · ${m['w'] ?? '-'}x${m['h'] ?? '-'} · '
-            'El: ${m['hands'] ?? '-'} ($taraf) · Gövde: ${m['pose'] == true ? 'var' : 'yok'}',
-            style: tema.textTheme.bodySmall?.copyWith(color: tema.colorScheme.onSurfaceVariant),
-          ),
+          Icon(kayitta ? Icons.fiber_manual_record : Icons.back_hand_outlined, size: 14, color: Colors.white),
+          const SizedBox(width: 6),
+          Text(metin, style: const TextStyle(color: Colors.white)),
         ],
       ),
-    );
-  }
-}
-
-class _Olcu extends StatelessWidget {
-  final String ad, deger;
-
-  const _Olcu(this.ad, this.deger);
-
-  @override
-  Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    return Container(
-      width: 104,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: tema.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(ad, style: tema.textTheme.labelSmall?.copyWith(color: tema.colorScheme.onSurfaceVariant)),
-        Text(deger, style: tema.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
-      ]),
     );
   }
 }

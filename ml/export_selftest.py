@@ -44,7 +44,7 @@ for name, lab in csv.reader(open(data / "archive (1)" / "test_labels.csv")):
     d = dict(np.load(f))
     it.set_tensor(inp, to_vec(*fix_length(*normalize(d)))[None])
     it.invoke()
-    pred = int(it.get_tensor(outp)[0].argmax())
+    pred = int(it.get_tensor(outp)[0][:226].argmax())  # 227. cikti: tek bir isaret degil
     T = len(d["hands"])
     out += struct.pack("<iii", T, int(lab), pred)
     out += np.concatenate([

@@ -1,0 +1,60 @@
+{
+ "teslim modeli (son2_s0, int8)": {
+  "sabit": 92.97,
+  "ayna": 92.76,
+  "karma": 84.23,
+  "kabul_.6": 91.9,
+  "kabulde_dogru": 96.4,
+  "bilinmeyeni_kelime_sanma": 10.6,
+  "hizli": {
+   "eski_cumle": 80.4,
+   "eski_yanlis": 1.5,
+   "eski_uydurma": 0.7,
+   "yeni_cumle": 95.4,
+   "yeni_yanlis": 1.9,
+   "yeni_uydurma": 1.7,
+   "eski_kelime": 76.1,
+   "yeni_kelime": 83.8
+  },
+  "normal": {
+   "eski_cumle": 88.3,
+   "eski_yanlis": 1.6,
+   "eski_uydurma": 0.4,
+   "yeni_cumle": 94.9,
+   "yeni_yanlis": 2.3,
+   "yeni_uydurma": 1.7,
+   "eski_kelime": 83.4,
+   "yeni_kelime": 84.2
+  },
+  "normal_bozuk": {
+   "eski_cumle": 82.7,
+   "eski_yanlis": 1.5,
+   "eski_uydurma": 0.4,
+   "yeni_cumle": 94.6,
+   "yeni_yanlis": 2.3,
+   "yeni_uydurma": 2.1,
+   "eski_kelime": 77.6,
+   "yeni_kelime": 79.9
+  },
+  "akici": {
+   "eski_cumle": 2.6,
+   "eski_yanlis": 0.6,
+   "eski_uydurma": 0.2,
+   "yeni_cumle": 92.1,
+   "yeni_yanlis": 4.9,
+   "yeni_uydurma": 3.2,
+   "eski_kelime": 18.9,
+   "yeni_kelime": 78.7
+  },
+  "akici_bozuk": {
+   "eski_cumle": 2.7,
+   "eski_yanlis": 0.7,
+   "eski_uydurma": 0.3,
+   "yeni_cumle": 91.1,
+   "yeni_yanlis": 5.5,
+   "yeni_uydurma": 3.0,
+   "eski_kelime": 19.1,
+   "yeni_kelime": 75.9
+  }
+ }
+}
