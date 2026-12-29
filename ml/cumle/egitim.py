@@ -1,184 +1,366 @@
-"""Hizli egitim: features.augment'in (ayna + saglam) ekran kartinda toplu calisan karsiligi.
+"""Uygulamadaki modelin eğitimi. Veri artırma (features.augment karşılığı) ekran kartında toplu yapılır.
 
---sozluk yok   : yalnizca AUTSL
---sozluk yari  : sozlugun kelimelerinin yarisi egitime, diger yarisi olcume (secim asamasi)
---sozluk tam   : hepsi egitime (son model)
---diger        : AUTSL disindaki sozluk kelimeleri ek sinif olarak (egitim sonunda atilir)
---val_dahil    : AUTSL dogrulama kumesi de egitime girer (yalnizca ayarlar secildikten sonra)
-Test kumesi burada HIC olculmez; test.py yalnizca son modeller icin calisir.
+--sozluk yok | yari | tam   TİD Sözlüğü: hiç / kelimelerin yarısı (ayar seçerken) / hepsi (son model)
+--diger N                   AUTSL dışı sözlük kelimeleri ek sınıf olarak, epoch başına N kez
+--red 1 | 2                 "tek bir işaret değil" sınıfı ve akış parçaları (parca_veri.py, cozucu_veri.py)
+--val_dahil                 doğrulama kümesi de eğitime girer; yalnızca ayarlar seçildikten sonra
+
+Test kümesi burada hiç ölçülmez, onun için son_test.py kullanılır.
 """
-import argparse, json, math, time
+
+import argparse
+import json
+import math
+import time
 from pathlib import Path
-import numpy as np, torch, torch.nn as nn, torch.nn.functional as F
-K = Path(__file__).resolve().parents[2]; dev = "cuda"
-AYNA_IDX = torch.tensor(list(range(42, 84)) + list(range(0, 42)) + [84 + 2 * p + c for p in (0, 2, 1, 4, 3, 6, 5) for c in (0, 1)] + [99, 98], device=dev)
-AYNA_ISR = torch.tensor([-1., 1.] * 49 + [1., 1.], device=dev)
+
+import numpy as np
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+KOK = Path(__file__).resolve().parents[2]
+RED = 226
+dev = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
+
+# Ayna görüntüsü: iki el ve gövdenin sol-sağ noktaları yer değiştirir, x'in işareti döner.
+AYNA_SIRA = [*range(42, 84), *range(42), *[84 + 2 * p + c for p in (0, 2, 1, 4, 3, 6, 5) for c in (0, 1)], 99, 98]
+AYNA_SIRA = torch.tensor(AYNA_SIRA, device=dev)
+AYNA_ISARET = torch.tensor([-1.0, 1.0] * 49 + [1.0, 1.0], device=dev)
+
+
+def yukle(ad):
+    return dict(np.load(KOK / "data/onbellek" / f"{ad}.npz"))
 
 
 class Havuz:
-    """Degisken uzunluklu butun videolar ekran karti belleginde; istenen batch'i artirarak verir."""
+    """Bütün videolar ekran kartı belleğinde durur; istenenler artırılmış ve 64 kareye örneklenmiş olarak alınır."""
 
-    def __init__(s, parcalar):
-        s.x = torch.cat([torch.tensor(p["x"]) for p in parcalar]).to(dev)
-        s.t = torch.tensor(np.concatenate([p["boy"] for p in parcalar]), device=dev)
-        s.bas = torch.cumsum(s.t, 0) - s.t
-        s.y = torch.tensor(np.concatenate([p["y"] for p in parcalar]), device=dev)
+    def __init__(self, kumeler):
+        self.x = torch.cat([torch.tensor(k["x"]) for k in kumeler]).to(dev)
+        self.boy = torch.tensor(np.concatenate([k["boy"] for k in kumeler]), device=dev)
+        self.bas = torch.cumsum(self.boy, 0) - self.boy
+        self.y = torch.tensor(np.concatenate([k["y"] for k in kumeler]), device=dev)
 
-    def ver(s, i, T=64):
-        B = len(i); t = s.t[i]; r = lambda *k: torch.rand(B, *k, device=dev)
-        bos = (r() < .5).float()  # basta/sonda eller asagida bekleme
-        n0 = (t * r() * .4 * (r() < .5) * bos).long(); n1 = (t * r() * .4 * (r() < .5) * bos).long()
-        top = n0 + t + n1
-        adim = torch.tensor([1, 1, 2, 3], device=dev)[torch.randint(4, (B,), device=dev)]
-        o = (r() * adim).long(); L = (top - o + adim - 1) // adim
-        kisa = L < 8; adim = torch.where(kisa, 1, adim); o = torch.where(kisa, 0, o); L = torch.where(kisa, top, L)
-        cut = L // 10; a = (r() * (cut + 1)).long(); b = L - (r() * (cut + 1)).long()
-        u = a[:, None] + torch.linspace(0, 1, T, device=dev)[None] * (b - a - 1)[:, None]
-        lo = u.floor().long(); hi = torch.minimum(lo + 1, (b - 1)[:, None]); w = (u - lo)[..., None]
-        # kare basina bozulmalar, ayni kare iki kez okunursa ayni gurultu gelsin diye once uretilir
-        M = int(top.max()); el_p = (r() < .5).float() * r() * .3
-        kayip = (torch.rand(B, M, 2, device=dev) > el_p[:, None, None]).float()
-        sd = (r() < .5).float() * r() * .04
-        gur = torch.randn(B, M, 98, device=dev) * sd[:, None, None]
-        bek = torch.randn(B, M, 14, device=dev) * .01
+    def ver(self, sira, uzunluk=64):
+        n = len(sira)
+        boy = self.boy[sira]
+
+        def rastgele():
+            return torch.rand(n, device=dev)
+
+        def bazen():
+            return (rastgele() < 0.5).float()
+
+        # Kayıt erken başlamış ya da geç bitmiş gibi, başa ve sona eller aşağıda kareler
+        bekleme = bazen()
+        once = (boy * rastgele() * 0.4 * bazen() * bekleme).long()
+        sonra = (boy * rastgele() * 0.4 * bazen() * bekleme).long()
+        toplam = once + boy + sonra
+
+        # Telefonun düşük kare hızı: her 1, 2 ya da 3 kareden biri alınır; 8 kareden az kalacaksa seyreltilmez
+        adim = torch.tensor([1, 1, 2, 3], device=dev)[torch.randint(4, (n,), device=dev)]
+        ilk = (rastgele() * adim).long()
+        kalan = (toplam - ilk + adim - 1) // adim
+        kisa = kalan < 8
+        adim, ilk = torch.where(kisa, 1, adim), torch.where(kisa, 0, ilk)
+        kalan = torch.where(kisa, toplam, kalan)
+
+        # İki uçtan %10'a kadar kırpma, sonra sabit uzunluğa örnekleme
+        pay = kalan // 10
+        a = (rastgele() * (pay + 1)).long()
+        b = kalan - (rastgele() * (pay + 1)).long()
+        konum = a[:, None] + torch.linspace(0, 1, uzunluk, device=dev)[None] * (b - a - 1)[:, None]
+        alt = konum.floor().long()
+        ust = torch.minimum(alt + 1, (b - 1)[:, None])
+        agirlik = (konum - alt)[..., None]
+
+        # Bozulmalar kare başına önceden üretilir: aynı kare iki kez okunursa aynı gürültü gelmeli
+        en_uzun = int(toplam.max())
+        kayip_orani = bazen() * rastgele() * 0.3
+        gorunen = (torch.rand(n, en_uzun, 2, device=dev) > kayip_orani[:, None, None]).float()
+        titreme_boyu = bazen() * rastgele() * 0.04
+        titreme = torch.randn(n, en_uzun, 98, device=dev) * titreme_boyu[:, None, None]
+        oynama = torch.randn(n, en_uzun, 14, device=dev) * 0.01
 
         def kare(j):
-            f = o[:, None] + adim[:, None] * j; g = f - n0[:, None]
-            ic = ((g >= 0) & (g < t[:, None])).float()[..., None]
-            v = s.x[s.bas[i][:, None] + g.clamp(min=0).minimum(t[:, None] - 1)].float()
-            al = lambda z: z.gather(1, f[..., None].expand(-1, -1, z.shape[2]))
-            ok = v[..., 98:] * ic * al(kayip)
-            n = al(gur)
-            h = (v[..., :84] + n[..., :84]) * ok.repeat_interleave(42, -1)
-            return torch.cat([h, v[..., 84:98] + n[..., 84:] + al(bek) * (1 - ic), ok], -1)
+            f = ilk[:, None] + adim[:, None] * j
+            videoda = f - once[:, None]
+            isaret_var = ((videoda >= 0) & (videoda < boy[:, None])).float()[..., None]
+            v = self.x[self.bas[sira][:, None] + videoda.clamp(min=0).minimum(boy[:, None] - 1)].float()
 
-        v = kare(lo) * (1 - w) + kare(hi) * w
-        ok = (v[..., 98:] > .5).float()
-        ay = (r() < .5)[:, None, None]
-        v = torch.where(ay, v[..., AYNA_IDX] * AYNA_ISR, v); ok = torch.where(ay, ok.flip(-1), ok)
-        aci = (r() * 20 - 10) * math.pi / 180; c, sn = aci.cos()[:, None, None], aci.sin()[:, None, None]
-        q = v[..., :98].unflatten(-1, (49, 2)); X, Y = q[..., 0], q[..., 1]
-        ol = .9 + .2 * r(); kay = torch.randn(B, 2, device=dev) * .05
-        X, Y = (X * c - Y * sn) * ol[:, None, None] + kay[:, :1, None], (X * sn + Y * c) * (ol * (.7 + .6 * r()))[:, None, None] + kay[:, 1:, None]
-        q = torch.stack([X, Y], -1).flatten(-2)
-        return torch.cat([q[..., :84] * ok.repeat_interleave(42, -1), q[..., 84:], ok], -1), s.y[i]
+            def sec(z):
+                return z.gather(1, f[..., None].expand(-1, -1, z.shape[2]))
+
+            el_var = v[..., 98:] * isaret_var * sec(gorunen)
+            t = sec(titreme)
+            eller = (v[..., :84] + t[..., :84]) * el_var.repeat_interleave(42, -1)
+            govde = v[..., 84:98] + t[..., 84:] + sec(oynama) * (1 - isaret_var)
+            return torch.cat([eller, govde, el_var], -1)
+
+        v = kare(alt) * (1 - agirlik) + kare(ust) * agirlik
+        el_var = (v[..., 98:] > 0.5).float()
+
+        ayna = (rastgele() < 0.5)[:, None, None]
+        v = torch.where(ayna, v[..., AYNA_SIRA] * AYNA_ISARET, v)
+        el_var = torch.where(ayna, el_var.flip(-1), el_var)
+
+        # ±10 derece dönme, ölçek, kaydırma; dikey ölçek kameranın aşağıdan ya da yukarıdan bakmasını taklit eder
+        aci = (rastgele() * 20 - 10) * math.pi / 180
+        cos, sin = aci.cos()[:, None, None], aci.sin()[:, None, None]
+        noktalar = v[..., :98].unflatten(-1, (49, 2))
+        x, y = noktalar[..., 0], noktalar[..., 1]
+        olcek = 0.9 + 0.2 * rastgele()
+        kayma = torch.randn(n, 2, device=dev) * 0.05
+        dikey = olcek * (0.7 + 0.6 * rastgele())
+        yeni_x = (x * cos - y * sin) * olcek[:, None, None] + kayma[:, :1, None]
+        yeni_y = (x * sin + y * cos) * dikey[:, None, None] + kayma[:, 1:, None]
+        noktalar = torch.stack([yeni_x, yeni_y], -1).flatten(-2)
+        eller = noktalar[..., :84] * el_var.repeat_interleave(42, -1)
+        return torch.cat([eller, noktalar[..., 84:], el_var], -1), self.y[sira]
 
 
 class Ozellik(nn.Module):
-    """Girdiden modelin icinde turetilen ek ozellikler: bilege gore el sekli ve kareden kareye hareket."""
+    """Koordinatlara iki bilgi ekler: elin bileğe göre şekli ve kareden kareye hareket."""
 
-    def forward(s, x):
-        ok = x[..., 98:]
-        h = x[..., :84].unflatten(-1, (42, 2))
-        bilek = torch.cat([h[..., :1, :].expand(-1, -1, 21, -1), h[..., 21:22, :].expand(-1, -1, 21, -1)], -2)
-        hiz = F.pad(x[:, 1:, :98] - x[:, :-1, :98], (0, 0, 1, 0))
-        return torch.cat([x, (h - bilek).flatten(-2) * 3, hiz * 3], -1)
+    def forward(self, x):
+        eller = x[..., :84].unflatten(-1, (42, 2))
+        bilek1, bilek2 = eller[..., :1, :], eller[..., 21:22, :]
+        bilek = torch.cat([bilek1.expand(-1, -1, 21, -1), bilek2.expand(-1, -1, 21, -1)], -2)
+        hareket = F.pad(x[:, 1:, :98] - x[:, :-1, :98], (0, 0, 1, 0))
+        return torch.cat([x, (eller - bilek).flatten(-2) * 3, hareket * 3], -1)
 
 
 class Model(nn.Module):
-    def __init__(s, n_cls, d=256, katman=2, bas=4, drop=.1, ek=False):
+    """1B-CNN + Transformer. Katman adları kayıtlı ağırlıklarda geçtiği için değiştirilmemeli."""
+
+    def __init__(self, sinif, d=256, katman=2, bas=4, drop=0.1, ek=False):
         super().__init__()
-        s.oz = Ozellik() if ek else nn.Identity()
-        g = 282 if ek else 100; c = d // 2
-        s.conv = nn.Sequential(nn.Conv1d(g, c, 5, padding=2), nn.BatchNorm1d(c), nn.GELU(), nn.Dropout(drop),
-                               nn.Conv1d(c, d, 3, padding=1, stride=2), nn.BatchNorm1d(d), nn.GELU(),
-                               nn.Conv1d(d, d, 3, padding=1), nn.BatchNorm1d(d), nn.GELU())
-        div = torch.exp(torch.arange(0, d, 2) * (-math.log(10000.) / d)); p = torch.arange(32.)[:, None] * div
-        s.register_buffer("pe", torch.stack([p.sin(), p.cos()], -1).flatten(1)[None], persistent=False)
-        s.transformer = nn.TransformerEncoder(nn.TransformerEncoderLayer(d, bas, d * 2, drop, "gelu", batch_first=True, norm_first=True), katman, enable_nested_tensor=False)
-        s.norm = nn.LayerNorm(d); s.son = nn.Dropout(drop); s.out = nn.Linear(d, n_cls)
+        self.oz = Ozellik() if ek else nn.Identity()
+        self.conv = nn.Sequential(
+            nn.Conv1d(282 if ek else 100, d // 2, 5, padding=2),
+            nn.BatchNorm1d(d // 2),
+            nn.GELU(),
+            nn.Dropout(drop),
+            nn.Conv1d(d // 2, d, 3, padding=1, stride=2),  # 64 kare -> 32
+            nn.BatchNorm1d(d),
+            nn.GELU(),
+            nn.Conv1d(d, d, 3, padding=1),
+            nn.BatchNorm1d(d),
+            nn.GELU(),
+        )
+        frekans = torch.exp(torch.arange(0, d, 2) * (-math.log(10000.0) / d))
+        aci = torch.arange(32.0)[:, None] * frekans
+        self.register_buffer("pe", torch.stack([aci.sin(), aci.cos()], -1).flatten(1)[None], persistent=False)
+        blok = nn.TransformerEncoderLayer(d, bas, d * 2, drop, "gelu", batch_first=True, norm_first=True)
+        self.transformer = nn.TransformerEncoder(blok, katman, enable_nested_tensor=False)
+        self.norm = nn.LayerNorm(d)
+        self.son = nn.Dropout(drop)
+        self.out = nn.Linear(d, sinif)
 
-    def forward(s, x):
-        h = s.conv(s.oz(x).transpose(1, 2)).transpose(1, 2)
-        return s.out(s.son(s.norm(s.transformer(h + s.pe).mean(1))))
-
-
-def tahmin(m, x):
-    m.eval()
-    with torch.no_grad():
-        return torch.cat([m(torch.tensor(x[i:i + 1024], device=dev, dtype=torch.float32))[:, :226].softmax(1) for i in range(0, len(x), 1024)]).cpu().numpy()
-
-
-def tahmin_tam(m, x):
-    """'isaret degil' payi dusulmeden 226 olasilik (toplami 1'den az olabilir)"""
-    m.eval()
-    with torch.no_grad():
-        return torch.cat([m(torch.tensor(x[i:i + 1024], device=dev, dtype=torch.float32)).softmax(1)[:, :226] for i in range(0, len(x), 1024)]).cpu().numpy()
-
-
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--ad", required=True); ap.add_argument("--epochs", type=int, default=60); ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--lr", type=float, default=2e-3); ap.add_argument("--wd", type=float, default=.01); ap.add_argument("--batch", type=int, default=128)
-    ap.add_argument("--d", type=int, default=256); ap.add_argument("--katman", type=int, default=2); ap.add_argument("--drop", type=float, default=.1)
-    ap.add_argument("--ek", action="store_true"); ap.add_argument("--mixup", type=float, default=0.)
-    ap.add_argument("--sozluk", choices=["yok", "yari", "tam"], default="yok"); ap.add_argument("--sozluk_kat", type=int, default=8)
-    ap.add_argument("--diger", type=int, default=0, help="AUTSL disi sozluk videolarinin epoch basina tekrari"); ap.add_argument("--red", type=int, default=0, help="1: isaret degil sinifi (226) + akis parcalari"); ap.add_argument("--akis_n", type=int, default=24000); ap.add_argument("--oov", choices=["yari", "tam"], default="yari")
-    ap.add_argument("--val_dahil", action="store_true")
-    ap.add_argument("--ogretmen", default="", help="virgullu checkpoint adlari: damitma"); ap.add_argument("--max_adim", type=int, default=0)
-    a = ap.parse_args()
-    torch.manual_seed(a.seed); torch.backends.cudnn.benchmark = True
-    yukle = lambda n: dict(np.load(K / "data/onbellek" / f"{n}.npz"))
-    tr, va, sz = yukle("train"), yukle("val"), yukle("sozluk")
-    parca = [tr] + ([va] if a.val_dahil else []) + [sz]
-    if a.red:
-        on = ["akis", "akis2"][:a.red]; ak = [yukle(o + "_train") for o in on] + ([yukle(o + "_val") for o in on] if a.val_dahil else []); parca += ak
-    h = Havuz(parca); n_a = len(tr["y"]) + (len(va["y"]) if a.val_dahil else 0)
-    ys = sz["y"]; yariA = np.isin(ys, np.arange(0, 226, 2)); sec = np.zeros(len(ys), bool)
-    if a.sozluk != "yok": sec = (ys < 226) & (yariA if a.sozluk == "yari" else True)
-    liste = np.concatenate([np.arange(n_a), np.repeat(n_a + np.where(sec)[0], a.sozluk_kat), np.repeat(n_a + np.where(ys >= 226)[0], a.diger)])
-    n_cls = int(ys.max()) + 1 if a.diger else 226 + (a.red > 0)
-    if a.red:  # AUTSL disi sozluk kelimeleri de "isaret degil"; tek numarali kelimeler olcum icin ayrilir
-        ilk_ak = n_a + len(ys); n_ak = len(h.y) - ilk_ak; h.y = torch.where(h.y >= 226, 226, h.y)
-        oov = (ys >= 226) & ((ys % 2 == 0) | (a.oov == "tam")); liste = np.concatenate([liste, n_a + np.where(oov)[0]])
-    m = Model(n_cls, a.d, a.katman, 4, a.drop, a.ek).to(dev); ema = Model(n_cls, a.d, a.katman, 4, a.drop, a.ek).to(dev); ema.load_state_dict(m.state_dict())
-    ogr = [yukle_model(o) for o in a.ogretmen.split(",") if o]
-    agr = [p for p in m.parameters() if p.ndim > 1]; dig = [p for p in m.parameters() if p.ndim <= 1]
-    opt = torch.optim.AdamW([dict(params=agr, weight_decay=a.wd), dict(params=dig, weight_decay=0)], lr=a.lr, fused=True)
-    top = a.epochs * (len(liste) // a.batch); isin = min(1000, top // 10)
-    sch = torch.optim.lr_scheduler.LambdaLR(opt, lambda i: min(1, (i + 1) / isin) * .5 * (1 + math.cos(math.pi * i / top)))
-    print(f"{a.ad}: {len(liste)} ornek/epoch, {n_cls} sinif, {sum(p.numel() for p in m.parameters()) / 1e6:.2f} M parametre", flush=True)
-    dis = (ys < 226) & ~yariA; t0 = time.time(); adim = 0; gec = []
-    rng = np.random.default_rng(a.seed)
-
-    def olc():
-        r = dict(val=float((tahmin(ema, va["sabit"]).argmax(1) == va["y"]).mean()), ayna=float((tahmin(ema, va["ayna"]).argmax(1) == va["y"]).mean()),
-                 karma=float((tahmin(ema, va["karma"]).argmax(1) == va["y"]).mean()))
-        s = tahmin(ema, sz["sabit"][dis]).argsort(1)[:, ::-1]; yy = ys[dis][:, None]
-        r["sozluk1"], r["sozluk5"] = float((s[:, :1] == yy).any(1).mean()), float((s[:, :5] == yy).any(1).mean())
-        return {k: round(100 * v, 2) for k, v in r.items()}
-
-    for ep in range(1, a.epochs + 1):
-        m.train(); sira = torch.tensor(rng.permutation(np.concatenate([liste, ilk_ak + rng.choice(n_ak, min(a.akis_n, n_ak), replace=False)]) if a.red else liste), device=dev); kayip = 0.
-        for b in range(0, len(sira) - a.batch + 1, a.batch):
-            x, y = h.ver(sira[b:b + a.batch])
-            hedef = F.one_hot(y, n_cls).float() * .9 + .1 / n_cls
-            if a.mixup:
-                l = float(rng.beta(a.mixup, a.mixup)); p = torch.randperm(len(x), device=dev); x = l * x + (1 - l) * x[p]; hedef = l * hedef + (1 - l) * hedef[p]
-            with torch.autocast(dev, dtype=torch.bfloat16):
-                z = m(x)
-            z = z.float(); L = -(hedef * z.log_softmax(1)).sum(1).mean()
-            if ogr:
-                with torch.no_grad(): q = sum((o(x)[:, :226] / 2).softmax(1) for o in ogr) / len(ogr)
-                L = .3 * L - .7 * 4 * (q * (z[:, :226] / 2).log_softmax(1)).sum(1).mean()
-            opt.zero_grad(); L.backward(); nn.utils.clip_grad_norm_(m.parameters(), 1.); opt.step(); sch.step(); adim += 1
-            kayip += L.detach(); e = min(.999, (1 + adim) / (10 + adim))
-            with torch.no_grad():
-                for p, q in zip(ema.state_dict().values(), m.state_dict().values()):
-                    p.lerp_(q, 1 - e) if p.is_floating_point() else p.copy_(q)
-            if a.max_adim and adim >= a.max_adim: print("sn/adim", (time.time() - t0) / adim); return
-        if ep % 10 == 0 or ep == a.epochs or ep == 1:
-            r = olc(); gec.append(dict(ep=ep, **r)); print(f"ep {ep:3d} kayip {float(kayip) / (len(sira) // a.batch):.3f} {r} {time.time() - t0:.0f}sn", flush=True)
-    st = {k: v.cpu() for k, v in ema.state_dict().items()}  # son EMA agirligi: val'e gore epoch secilmez
-    if not a.red: st["out.weight"], st["out.bias"] = st["out.weight"][:226].clone(), st["out.bias"][:226].clone()
-    torch.save(dict(state=st, ayar=vars(a), sonuc=gec[-1]), K / "checkpoints" / f"{a.ad}.pt")
-    (K / "loglar" / f"{a.ad}.json").write_text(json.dumps(dict(ayar=vars(a), gecmis=gec, sure=round(time.time() - t0)), indent=1))
-    print("BITTI", a.ad, gec[-1], flush=True)
+    def forward(self, x):
+        h = self.conv(self.oz(x).transpose(1, 2)).transpose(1, 2)
+        h = self.transformer(h + self.pe).mean(1)
+        return self.out(self.son(self.norm(h)))
 
 
 def yukle_model(ad):
-    c = torch.load(K / "checkpoints" / f"{ad}.pt", map_location=dev); a = c["ayar"]
-    m = Model(len(c["state"]["out.bias"]), a["d"], a["katman"], 4, a["drop"], a["ek"]).to(dev); m.load_state_dict(c["state"]); return m.eval()
+    kayit = torch.load(KOK / "checkpoints" / f"{ad}.pt", map_location=dev)
+    ayar = kayit["ayar"]
+    model = Model(len(kayit["state"]["out.bias"]), ayar["d"], ayar["katman"], 4, ayar["drop"], ayar["ek"]).to(dev)
+    model.load_state_dict(kayit["state"])
+    return model.eval()
+
+
+@torch.no_grad()
+def cikti(model, x):
+    """Bütün örneklerin model çıktısı (logit)."""
+    model.eval()
+    parcalar = [torch.tensor(x[i : i + 1024], device=dev, dtype=torch.float32) for i in range(0, len(x), 1024)]
+    return torch.cat([model(p) for p in parcalar])
+
+
+def tahmin(model, x):
+    """226 kelimenin olasılığı, "işaret değil" çıktısı yok sayılarak."""
+    return cikti(model, x)[:, :226].softmax(1).cpu().numpy()
+
+
+def tahmin_tam(model, x):
+    """226 kelimenin olasılığı; "işaret değil" payı düşülmediği için toplamı 1'den az olabilir."""
+    return cikti(model, x).softmax(1)[:, :226].cpu().numpy()
+
+
+def ayarlari_oku():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--ad", required=True)
+    ap.add_argument("--epochs", type=int, default=60)
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--lr", type=float, default=2e-3)
+    ap.add_argument("--wd", type=float, default=0.01)
+    ap.add_argument("--batch", type=int, default=128)
+    ap.add_argument("--d", type=int, default=256, help="model genişliği")
+    ap.add_argument("--katman", type=int, default=2)
+    ap.add_argument("--drop", type=float, default=0.1)
+    ap.add_argument("--ek", action="store_true", help="el şekli ve hareket özellikleri")
+    ap.add_argument("--mixup", type=float, default=0.0)
+    ap.add_argument("--sozluk", choices=["yok", "yari", "tam"], default="yok")
+    ap.add_argument("--sozluk_kat", type=int, default=8, help="sözlük videolarının epoch başına tekrarı")
+    ap.add_argument("--diger", type=int, default=0)
+    ap.add_argument("--red", type=int, default=0)
+    ap.add_argument("--akis_n", type=int, default=24000, help="epoch başına akış parçası")
+    ap.add_argument(
+        "--oov", choices=["yari", "tam"], default="yari", help="AUTSL dışı kelimelerin ne kadarı eğitime girsin"
+    )
+    ap.add_argument("--val_dahil", action="store_true")
+    ap.add_argument("--ogretmen", default="", help="damıtma için virgülle ayrılmış model adları")
+    ap.add_argument("--max_adim", type=int, default=0, help="yalnızca hız ölçümü: bu kadar adımdan sonra dur")
+    return ap.parse_args()
+
+
+class Veri:
+    """Eğitim havuzu ve her epoch'ta hangi örneklerin kaç kez kullanılacağı."""
+
+    def __init__(self, a):
+        self.a = a
+        egitim, self.val, self.sozluk = yukle("train"), yukle("val"), yukle("sozluk")
+        kumeler = [egitim, self.val] if a.val_dahil else [egitim]
+        autsl = sum(len(k["y"]) for k in kumeler)
+        kumeler.append(self.sozluk)
+        for bolum in ("train", "val") if a.val_dahil else ("train",):
+            kumeler += [yukle(f"{ad}_{bolum}") for ad in ("akis", "akis2")[: a.red]]
+        self.havuz = Havuz(kumeler)
+
+        y = self.sozluk["y"]
+        cift_kelime = np.isin(y, np.arange(0, 226, 2))
+        self.sozluk_olcum = (y < 226) & ~cift_kelime  # "yari" seçilince eğitime girmeyen kelimeler
+        secilen = np.zeros(len(y), bool)
+        if a.sozluk != "yok":
+            secilen = (y < 226) & (cift_kelime if a.sozluk == "yari" else True)
+        self.liste = np.concatenate(
+            [
+                np.arange(autsl),
+                np.repeat(autsl + np.where(secilen)[0], a.sozluk_kat),
+                np.repeat(autsl + np.where(y >= 226)[0], a.diger),
+            ]
+        )
+        self.sinif = int(y.max()) + 1 if a.diger else 226 + (a.red > 0)
+        if a.red:
+            # AUTSL dışı kelimeler de "işaret değil" sayılır; tek numaralılar ölçüm için ayrılır.
+            self.havuz.y = torch.where(self.havuz.y >= RED, RED, self.havuz.y)
+            bilinmeyen = (y >= 226) & ((y % 2 == 0) | (a.oov == "tam"))
+            self.liste = np.concatenate([self.liste, autsl + np.where(bilinmeyen)[0]])
+            self.ilk_akis = autsl + len(y)
+            self.akis_sayisi = len(self.havuz.y) - self.ilk_akis
+
+    def epoch_sirasi(self, rng):
+        liste = self.liste
+        if self.a.red:
+            secilen = rng.choice(self.akis_sayisi, min(self.a.akis_n, self.akis_sayisi), replace=False)
+            liste = np.concatenate([liste, self.ilk_akis + secilen])
+        return torch.tensor(rng.permutation(liste), device=dev)
+
+    def olc(self, model):
+        """Doğrulama ve sözlük doğrulukları (%). --val_dahil ile eğitilen modelde val başarı ölçüsü değildir."""
+        girdiler = {"val": "sabit", "ayna": "ayna", "karma": "karma"}
+        s = {ad: (tahmin(model, self.val[k]).argmax(1) == self.val["y"]).mean() for ad, k in girdiler.items()}
+        sirali = tahmin(model, self.sozluk["sabit"][self.sozluk_olcum]).argsort(1)[:, ::-1]
+        gercek = self.sozluk["y"][self.sozluk_olcum][:, None]
+        s["sozluk1"] = (sirali[:, :1] == gercek).any(1).mean()
+        s["sozluk5"] = (sirali[:, :5] == gercek).any(1).mean()
+        return {k: round(100 * float(v), 2) for k, v in s.items()}
+
+
+def mixup(x, hedef, alfa, rng):
+    oran = float(rng.beta(alfa, alfa))
+    es = torch.randperm(len(x), device=dev)
+    return oran * x + (1 - oran) * x[es], oran * hedef + (1 - oran) * hedef[es]
+
+
+def damitma_kaybi(kayip, z, x, ogretmenler):
+    with torch.no_grad():
+        q = sum((o(x)[:, :226] / 2).softmax(1) for o in ogretmenler) / len(ogretmenler)
+    return 0.3 * kayip - 0.7 * 4 * (q * (z[:, :226] / 2).log_softmax(1)).sum(1).mean()
+
+
+@torch.no_grad()
+def ortalamayi_guncelle(ortalama, model, adim):
+    """EMA: ağırlıkların kayan ortalaması; ölçüm ve kayıt bununla yapılır."""
+    tut = min(0.999, (1 + adim) / (10 + adim))
+    for o, m in zip(ortalama.state_dict().values(), model.state_dict().values()):
+        if o.is_floating_point():
+            o.lerp_(m, 1 - tut)
+        else:
+            o.copy_(m)
+
+
+def main():
+    a = ayarlari_oku()
+    torch.manual_seed(a.seed)
+    torch.backends.cudnn.benchmark = True
+    rng = np.random.default_rng(a.seed)
+    veri = Veri(a)
+
+    model = Model(veri.sinif, a.d, a.katman, 4, a.drop, a.ek).to(dev)
+    ortalama = Model(veri.sinif, a.d, a.katman, 4, a.drop, a.ek).to(dev)
+    ortalama.load_state_dict(model.state_dict())
+    ogretmenler = [yukle_model(o) for o in a.ogretmen.split(",") if o]
+
+    matrisler = [p for p in model.parameters() if p.ndim > 1]
+    digerleri = [p for p in model.parameters() if p.ndim <= 1]  # bias ve normalizasyon küçültülmez
+    gruplar = [{"params": matrisler, "weight_decay": a.wd}, {"params": digerleri, "weight_decay": 0}]
+    opt = torch.optim.AdamW(gruplar, lr=a.lr, fused=dev == "cuda")
+    toplam_adim = a.epochs * (len(veri.liste) // a.batch)
+    isinma = max(1, min(1000, toplam_adim // 10))
+
+    def hiz_carpani(i):
+        return min(1, (i + 1) / isinma) * 0.5 * (1 + math.cos(math.pi * i / toplam_adim))
+
+    plan = torch.optim.lr_scheduler.LambdaLR(opt, hiz_carpani)
+    parametre = sum(p.numel() for p in model.parameters()) / 1e6
+    print(f"{a.ad}: {len(veri.liste)} ornek/epoch, {veri.sinif} sinif, {parametre:.2f} M parametre", flush=True)
+
+    basla, adim, gecmis = time.time(), 0, []
+    for ep in range(1, a.epochs + 1):
+        model.train()
+        sira = veri.epoch_sirasi(rng)
+        toplam_kayip = 0.0
+        for b in range(0, len(sira) - a.batch + 1, a.batch):
+            x, y = veri.havuz.ver(sira[b : b + a.batch])
+            hedef = F.one_hot(y, veri.sinif).float() * 0.9 + 0.1 / veri.sinif
+            if a.mixup:
+                x, hedef = mixup(x, hedef, a.mixup, rng)
+            with torch.autocast(dev, dtype=torch.bfloat16, enabled=dev == "cuda"):
+                z = model(x)
+            z = z.float()
+            kayip = -(hedef * z.log_softmax(1)).sum(1).mean()
+            if ogretmenler:
+                kayip = damitma_kaybi(kayip, z, x, ogretmenler)
+            opt.zero_grad()
+            kayip.backward()
+            nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            opt.step()
+            plan.step()
+            adim += 1
+            toplam_kayip += kayip.detach()
+            ortalamayi_guncelle(ortalama, model, adim)
+            if a.max_adim and adim >= a.max_adim:
+                print("sn/adim", (time.time() - basla) / adim)
+                return
+        if ep % 10 == 0 or ep in (1, a.epochs):
+            sonuc = veri.olc(ortalama)
+            gecmis.append({"ep": ep, **sonuc})
+            ort_kayip = float(toplam_kayip) / (len(sira) // a.batch)
+            print(f"ep {ep:3d} kayip {ort_kayip:.3f} {sonuc} {time.time() - basla:.0f}sn", flush=True)
+
+    # Son ortalama ağırlık kaydedilir; val'e bakıp epoch seçilmez.
+    agirlik = {k: v.cpu() for k, v in ortalama.state_dict().items()}
+    if not a.red:
+        for k in ("out.weight", "out.bias"):
+            agirlik[k] = agirlik[k][:226].clone()
+    torch.save({"state": agirlik, "ayar": vars(a), "sonuc": gecmis[-1]}, KOK / "checkpoints" / f"{a.ad}.pt")
+    kayit = {"ayar": vars(a), "gecmis": gecmis, "sure": round(time.time() - basla)}
+    (KOK / "loglar" / f"{a.ad}.json").write_text(json.dumps(kayit, indent=1))
+    print("BITTI", a.ad, gecmis[-1], flush=True)
 
 
 if __name__ == "__main__":

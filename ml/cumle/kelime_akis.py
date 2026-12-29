@@ -1,38 +1,89 @@
-"""Surekli KELIME modu: eski kural (.6 / .4 sn) ile kalipsiz cozucu. Olcut: isaret dizisi tam dogru mu, fazladan/eksik kelime var mi?"""
-import numpy as np, akis, cozucu, akis_uret as o, esik as r14, sys
+"""Sürekli kelime modu: kalıp kullanmadan, bir kayıttaki kelimeleri sırayla bulma.
+
+    python ml/cumle/kelime_akis.py <model adı> ...
+
+Eski kural (el inince böl) ile çözücüyü karşılaştırır: dizi tam doğru mu, kaç kelime hatalı?
+"""
+
+import sys
 from concurrent.futures import ProcessPoolExecutor
-def hz(a):
-    S,A=a; X=[];B=[]
-    for s,v,t in S:
-        n,P,bos=cozucu.parcalar(v,t,A); B.append((n,P,bos,len(X))); X+=[akis.girdi(v[x:y]) for _,_,x,y,_ in P]
-    return np.stack(X),B
-def yol(n,P,bos,L,A):
-    B=[(0.,[])]
-    for j in range(1,n+1):
-        c=[(B[j-1][0]-A['atla']*bos[j-1],B[j-1][1])]
-        for q,(i,jj,_,_,s) in enumerate(P):
-            if jj==j: c.append((B[i][0]+L[q].max()-A['w']*.5*((np.log(s)-A['mu'])/A['sd'])**2,B[i][1]+[int(L[q].argmax())]))
-        B.append(max(c,key=lambda z:z[0]))
-    return B[n][1]
-def wer(a,b):
-    d=np.arange(len(b)+1)
-    for i,x in enumerate(a):
-        e=[i+1]
-        for j,y in enumerate(b): e.append(min(e[-1]+1,d[j+1]+1,d[j]+(x!=y)))
-        d=e
-    return d[-1]
-if __name__=='__main__':
-    D=o.akislar('val',disi=True); A0={**cozucu.AYAR,**r14.AY['tepe']}
-    with ProcessPoolExecutor(5) as p: H=list(p.map(hz,[(D[k],A0) for k in D]))
+
+import numpy as np
+
+import akis
+import akis_uret
+import cozucu
+import esik
+
+
+def _hazirla(is_):
+    return cozucu.hazirla(*is_)
+
+
+def en_iyi_yol(dilim, parca, bos, log_p, ayar):
+    """En yüksek puanlı bölünmedeki kelimeler; her parçada en olası kelime alınır."""
+    en_iyi = [(0.0, [])]
+    for j in range(1, dilim + 1):
+        puan, kelimeler = en_iyi[j - 1]
+        adaylar = [(puan - ayar["atla"] * bos[j - 1], kelimeler)]
+        for sira, (i, bitis, _, _, sure) in enumerate(parca):
+            if bitis == j:
+                puan, kelimeler = en_iyi[i]
+                yeni = puan + log_p[sira].max() + cozucu.sure_puani(sure, ayar)
+                adaylar.append((yeni, kelimeler + [int(log_p[sira].argmax())]))
+        en_iyi.append(max(adaylar, key=lambda a: a[0]))
+    return en_iyi[dilim][1]
+
+
+def kelime_hatasi(gercek, tahmin):
+    """Gerçek diziye ulaşmak için gereken ekleme, silme ve değiştirme sayısı."""
+    onceki = np.arange(len(tahmin) + 1)
+    for i, g in enumerate(gercek):
+        satir = [i + 1]
+        for j, t in enumerate(tahmin):
+            satir.append(min(satir[-1] + 1, onceki[j + 1] + 1, onceki[j] + (g != t)))
+        onceki = satir
+    return onceki[-1]
+
+
+def _eski_kural(akislar, tahmin, **kural):
+    bolumler = [[akis.girdi(v[a:b]) for a, b in akis.ayir(v, t, **kural)] for _, v, t in akislar]
+    kelimeler = tahmin(np.stack(sum(bolumler, []))).argmax(1)
+    sonuc, ilk = [], 0
+    for b in bolumler:
+        sonuc.append([int(k) for k in kelimeler[ilk : ilk + len(b)]])
+        ilk += len(b)
+    return sonuc
+
+
+def main():
+    akislar = akis_uret.akislar("val", disi=True)
+    with ProcessPoolExecutor(5) as havuz:
+        hazir = list(havuz.map(_hazirla, [(s, cozucu.UYGULAMA) for s in akislar.values()]))
     for ad in sys.argv[1:]:
-        f=r14.tahminci(ad); s={}
-        for k,(X,B) in zip(D,H):
-            P=f(X); r={}
-            for atla in (2.,8.):
-                h=[yol(n,pr,bos,np.log(P[b:b+len(pr)]+1e-4),{**A0,'atla':atla}) for n,pr,bos,b in B]; r[f'cozucu{atla:.0f}']=h
-            for g,kr in (('eski',{}),('b.4',dict(bosluk=.4,enaz=8))):
-                S=[[akis.girdi(v[a:b]) for a,b in akis.ayir(v,t,**kr)] for _,v,t in D[k]]; Q=f(np.stack(sum(S,[]))); c=0; h=[]
-                for z in S: h.append([int(x) for x in Q[c:c+len(z)].argmax(1)]); c+=len(z)
-                r[g]=h
-            s[k]={g:(100*np.mean([list(x[0])==y for x,y in zip(D[k],h)]),100*sum(wer(x[0],y) for x,y in zip(D[k],h))/sum(len(x[0]) for x in D[k])) for g,h in r.items()}
-        print('==',ad,'(dizi tam dogru / kelime hata orani)'); [print(f"  {g:8}",' | '.join(f"{k} {s[k][g][0]:5.1f}/{s[k][g][1]:5.1f}" for k in s)) for g in ('eski','b.4','cozucu2','cozucu8')]
+        tahmin = esik.tahminci(ad)
+        tablo = {}
+        for (kosul, akis_listesi), (x, bilgi) in zip(akislar.items(), hazir):
+            log_p = np.log(tahmin(x) + 1e-4)
+            yontem = {
+                "eski": _eski_kural(akis_listesi, tahmin),
+                "b.4": _eski_kural(akis_listesi, tahmin, bosluk=0.4, en_az=8),
+            }
+            for atla in (2.0, 8.0):
+                ayar = {**cozucu.UYGULAMA, "atla": atla}
+                yontem[f"cozucu{atla:.0f}"] = [
+                    en_iyi_yol(dilim, parca, bos, log_p[ilk : ilk + len(parca)], ayar)
+                    for dilim, parca, bos, ilk in bilgi
+                ]
+            gercek = [list(a[0]) for a in akis_listesi]
+            for y, bulunan in yontem.items():
+                tam = 100 * np.mean([g == b for g, b in zip(gercek, bulunan)])
+                hata = 100 * sum(kelime_hatasi(g, b) for g, b in zip(gercek, bulunan)) / sum(map(len, gercek))
+                tablo.setdefault(y, []).append(f"{kosul} {tam:5.1f}/{hata:5.1f}")
+        print("==", ad, "(dizi tam dogru / kelime hata orani)")
+        for y, satir in tablo.items():
+            print(f"  {y:8}", " | ".join(satir))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,11 +1,54 @@
-"""Dart cozucusu ayni sonucu veriyor mu: ornek akislar + beklenen parcalar/cumleler (JSON)."""
-import json, sys, numpy as np, akis, cozucu, akis_uret as o, esik as r14
-if __name__=='__main__':
-    a0={**cozucu.AYAR,**r14.AY['tepe']}; a1={**a0,'uzun':1.5,'ara':.6}; A=o.akislar('val'); D=o.akislar('val',disi=True); f=r14.tahminci(sys.argv[1]); S=[x for k in A for x in A[k][3::300]]+[x for k in D for x in D[k][5::450]]; out=[]
-    for a,ek,(s,v,t) in [(a,e,x) for a,e in ((a0,False),(a1,True)) for x in S]:
-        h=np.full(len(v),9.,np.float32)
-        for e,b in ((98,1),(99,43)): h=np.where(v[:,e]>.5,np.minimum(h,v[:,b]),h)
-        n,P,bos=cozucu.parcalar(v,t,a); L=f(np.stack([akis.girdi(v[x:y]) for _,_,x,y,_ in P])); L=np.where(L<5e-4,0,np.round(L,4))
-        e,p=cozucu.coz(n,P,bos,np.log(L+a['eps']),a)
-        out.append(dict(ek=ek,y=[float(x) for x in h],t=[float(x) for x in t],dilim=n,parca=[[int(q) for q in x[:4]]+[float(x[4])] for x in P],p=[{str(i):float(x[i]) for i in np.where(x>0)[0]} for x in L],cumle=' '.join(map(str,cozucu.CS[e])),puan=p))
-    json.dump(out,open(akis.K/'app/test/cozucu_ornek.json','w')); print(len(out),'ornek')
+"""Dart çözücüsünün Python ile aynı sonucu verdiğini denetleyen örnekler (app/test/cozucu_ornek.json).
+
+python ml/cumle/dart_ornek.py <model adı>
+"""
+
+import json
+import sys
+
+import numpy as np
+
+import akis
+import akis_uret
+import cozucu
+import esik
+
+
+def bilek_yuksekligi(kareler):
+    """Telefonun gönderdiği değer (SignClassifier.wristHeights): el yoksa 9."""
+    y = np.full(len(kareler), 9.0, np.float32)
+    for el_var, bilek_y in ((98, 1), (99, 43)):
+        y = np.where(kareler[:, el_var] > 0.5, np.minimum(y, kareler[:, bilek_y]), y)
+    return y
+
+
+def main():
+    kalip, kalip_disi = akis_uret.akislar("val"), akis_uret.akislar("val", disi=True)
+    tahmin = esik.tahminci(sys.argv[1])
+    secilen = [x for a in kalip.values() for x in a[3::300]] + [x for a in kalip_disi.values() for x in a[5::450]]
+    ornekler = []
+    for ayar in (cozucu.UYGULAMA, cozucu.EK_KESIM):
+        for _, kareler, zaman in secilen:
+            dilim, parca, bos = cozucu.parcalar(kareler, zaman, ayar)
+            p = tahmin(np.stack([akis.girdi(kareler[bas:son]) for _, _, bas, son, _ in parca]))
+            p = np.where(p < 5e-4, 0, np.round(p, 4))  # dosya küçük kalsın
+            no, puan = cozucu.coz(dilim, parca, bos, np.log(p + ayar["eps"]), ayar)
+            ornekler.append(
+                {
+                    "ek": ayar is cozucu.EK_KESIM,
+                    "y": [float(v) for v in bilek_yuksekligi(kareler)],
+                    "t": [float(v) for v in zaman],
+                    "dilim": dilim,
+                    "parca": [[int(v) for v in x[:4]] + [float(x[4])] for x in parca],
+                    "p": [{str(i): float(satir[i]) for i in np.where(satir > 0)[0]} for satir in p],
+                    "cumle": " ".join(map(str, cozucu.CUMLELER[no])),
+                    "puan": puan,
+                }
+            )
+    with open(akis.KOK / "app/test/cozucu_ornek.json", "w") as f:
+        json.dump(ornekler, f)
+    print(len(ornekler), "ornek")
+
+
+if __name__ == "__main__":
+    main()

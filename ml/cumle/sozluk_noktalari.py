@@ -1,16 +1,24 @@
-"""Sozlukteki butun kelime videolarindan (3.400) nokta cikarir."""
-import sys, time
+"""TİD Sözlüğü'ndeki bütün kelime videolarından (3.400) nokta çıkarır: data/sozluk_noktalar/"""
+
+import sys
+import time
 from multiprocessing import Pool
 from pathlib import Path
-K = Path(__file__).resolve().parents[2]; sys.path.insert(0, str(K / "ml"))
-from extract_keypoints import work
-V = K / "data/tid_sozluk_videolar/isaret"
-O = K / "data/sozluk_noktalar"
+
+KOK = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(KOK / "ml"))
+from extract_keypoints import work  # noqa: E402
+
+VIDEO = KOK / "data/tid_sozluk_videolar/isaret"
+CIKTI = KOK / "data/sozluk_noktalar"
+
 if __name__ == "__main__":
-    isler = [(v, O / f"{v.parent.name}_{v.stem}.npz") for v in sorted(V.glob("*/*.mp4"))]
-    t = time.time(); hata = []
-    with Pool(8) as p:
-        for n, (s, d) in enumerate(p.imap_unordered(work, isler), 1):
-            if d.startswith("HATA"): hata.append((s, d))
-            if n % 200 == 0: print(n, len(isler), round(time.time() - t), "sn", flush=True)
-    print("bitti", len(isler), "hata", hata, flush=True)
+    isler = [(v, CIKTI / f"{v.parent.name}_{v.stem}.npz") for v in sorted(VIDEO.glob("*/*.mp4"))]
+    basla, hatalar = time.time(), []
+    with Pool(8) as havuz:
+        for n, (video, durum) in enumerate(havuz.imap_unordered(work, isler), 1):
+            if durum.startswith("HATA"):
+                hatalar.append((video, durum))
+            if n % 200 == 0:
+                print(n, "/", len(isler), round(time.time() - basla), "sn", flush=True)
+    print("bitti", len(isler), "hata", hatalar, flush=True)

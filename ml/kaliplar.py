@@ -1,8 +1,9 @@
 """Cumle modu kaliplari: kaliplar.json'daki bosluklu kaliplari acar ve denetler.
 
-    python ml/kaliplar.py            denetle, ozet yaz
-    python ml/kaliplar.py --liste    uretilen butun cumleleri yaz
+python ml/kaliplar.py            denetle, ozet yaz
+python ml/kaliplar.py --liste    uretilen butun cumleleri yaz
 """
+
 import csv
 import itertools
 import json
@@ -80,7 +81,9 @@ if __name__ == "__main__":
             print(f"{' '.join(isaretler).upper():40} {cumle}")
     diziler = {i for i, _, _ in cumleler}
     onek = {i for i in diziler if any(len(j) > len(i) and j[: len(i)] == i for j in diziler)}
-    print(f"{len(veri['kaliplar'])} kalip, {len({c for _, c, _ in cumleler})} farkli cumle, {len(diziler)} isaret dizisi, "
-          f"{len({w for i in diziler for w in i})} kelime; {len(onek)} dizi daha uzun bir cumlenin basi")
+    print(
+        f"{len(veri['kaliplar'])} kalip, {len({c for _, c, _ in cumleler})} farkli cumle, {len(diziler)} isaret dizisi, "
+        f"{len({w for i in diziler for w in i})} kelime; {len(onek)} dizi daha uzun bir cumlenin basi"
+    )
     print("\n".join(hatalar) or "hata yok")
     sys.exit(bool(hatalar))
