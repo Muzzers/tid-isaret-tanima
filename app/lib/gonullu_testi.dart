@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -34,6 +35,9 @@ class _GonulluTestiState extends State<GonulluTesti> {
   final List<_Deneme> _denemeler = [];
   bool _kayitta = false;
   bool _bekliyor = false;
+  int _sayac = 0; // geri sayimda kalan saniye; 0: sayim yok
+  Timer? _zamanlayici;
+  StreamSubscription<Map>? _abone;
   List<Tahmin>? _son;
   List<Tahmin>? _ilk; // bu isaretteki ilk deneme: olcume yalnizca bu girer
   int _deneme = 0;
@@ -41,7 +45,18 @@ class _GonulluTestiState extends State<GonulluTesti> {
   String _oturum = '';
 
   @override
+  void initState() {
+    super.initState();
+    // Isaret bitince (OtoBitis.kt) ya da sure dolunca kayit dugmeye basilmadan kapanir
+    _abone = olayAkisi.where((m) => m['autoStop'] == true).listen((_) {
+      if (mounted && _kayitta) _bitir();
+    });
+  }
+
+  @override
   void dispose() {
+    _zamanlayici?.cancel();
+    _abone?.cancel();
     _kod.dispose();
     super.dispose();
   }
@@ -59,16 +74,35 @@ class _GonulluTestiState extends State<GonulluTesti> {
     });
   }
 
-  Future<void> _kayit() async {
-    if (!_kayitta) {
+  /// Tek dugme: geri sayimi baslatir, sayim surerken iptal eder, kayit surerken bitirir.
+  void _dugme() {
+    if (_kayitta) {
+      _bitir();
+    } else if (_sayac > 0) {
+      _zamanlayici?.cancel();
+      setState(() => _sayac = 0);
+    } else {
       setState(() {
-        _kayitta = true;
+        _sayac = 3;
         _son = null;
         _hata = null;
       });
-      await kontrol.invokeMethod('record', true);
-      return;
+      _zamanlayici = Timer.periodic(const Duration(seconds: 1), (z) {
+        if (_sayac > 1) {
+          setState(() => _sayac--);
+          return;
+        }
+        z.cancel();
+        setState(() {
+          _sayac = 0;
+          _kayitta = true;
+        });
+        kontrol.invokeMethod('recordAuto');
+      });
     }
+  }
+
+  Future<void> _bitir() async {
     setState(() {
       _kayitta = false;
       _bekliyor = true;
@@ -130,7 +164,8 @@ class _GonulluTestiState extends State<GonulluTesti> {
       const SizedBox(height: 8),
       const Text('1. Telefonu sabit bir yere koyun; baş, omuzlar ve eller görüntüde olsun.\n'
           '2. Ekranda bir kelime ve örnek hareketi çıkar. Hareketi birkaç kez izleyin.\n'
-          '3. "Kaydet"e basın, işareti yapın, "Bitir"e basın.\n'
+          '3. "Kaydet"e basıp geri çekilin, kollarınızı indirin. 3 saniye sonra "Şimdi" yazınca işareti bir kez yapın.\n'
+          '   Ellerinizi indirince kayıt kendiliğinden biter.\n'
           '4. Sonucu görün ve sonraki kelimeye geçin.\n\n'
           'Görüntü kaydedilmez; yalnızca el ve gövde noktaları ile tahmin telefona yazılır.'),
       const SizedBox(height: 20),
@@ -184,7 +219,36 @@ class _GonulluTestiState extends State<GonulluTesti> {
             ),
           ]),
         ),
-        const Expanded(child: KameraGorunumu()),
+        Expanded(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              const KameraGorunumu(),
+              if (_sayac > 0 || _kayitta)
+                IgnorePointer(
+                  child: Align(
+                    alignment: _kayitta ? Alignment.topCenter : Alignment.center,
+                    child: Container(
+                      margin: const EdgeInsets.all(12),
+                      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: _kayitta ? tema.colorScheme.error : Colors.black54,
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                      child: Text(
+                        _kayitta ? 'Şimdi' : '$_sayac',
+                        style: TextStyle(
+                          fontSize: _kayitta ? 40 : 120,
+                          fontWeight: FontWeight.bold,
+                          color: _kayitta ? tema.colorScheme.onError : Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
         Padding(
           padding: const EdgeInsets.all(16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -202,9 +266,13 @@ class _GonulluTestiState extends State<GonulluTesti> {
             Row(children: [
               Expanded(
                 child: FilledButton.icon(
-                  onPressed: _bekliyor ? null : _kayit,
-                  icon: Icon(_kayitta ? Icons.stop_rounded : Icons.fiber_manual_record),
-                  label: Text(_kayitta ? 'Bitir' : (son == null ? 'Kaydet' : 'Yeniden kaydet')),
+                  onPressed: _bekliyor ? null : _dugme,
+                  icon: Icon(_kayitta
+                      ? Icons.stop_rounded
+                      : _sayac > 0
+                          ? Icons.close
+                          : Icons.fiber_manual_record),
+                  label: Text(_kayitta ? 'Bitir' : _sayac > 0 ? 'İptal' : (son == null ? 'Kaydet' : 'Yeniden kaydet')),
                   style: FilledButton.styleFrom(
                     backgroundColor: _kayitta ? tema.colorScheme.error : null,
                     minimumSize: const Size.fromHeight(52),
@@ -262,7 +330,7 @@ class _GonulluTestiState extends State<GonulluTesti> {
           subtitle: Text(d.tahmin.map((t) => '${t.ad} ${t.yuzde}').join(' · ')),
         ),
       const SizedBox(height: 12),
-      Text('Kayıtlar telefonda: Android/data/tr.edu.erciyes.tid_app/files/gonullu_testi',
+      Text('Kayıtlar telefonda: Android/data/tr.edu.erciyes.tid_app.deneme/files/gonullu_testi',
           style: tema.textTheme.bodySmall),
       const SizedBox(height: 12),
       FilledButton(onPressed: () => setState(() => _i = -1), child: const Text('Yeni katılımcı')),

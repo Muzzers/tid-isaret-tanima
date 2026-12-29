@@ -1,5 +1,7 @@
 # ml/: nokta çıkarımı ve model eğitimi
 
+Yeni model ve cümle modu: [cumle/README.md](cumle/README.md). Aşağısı main'deki önceki modeller içindir.
+
 ## Dosyalar
 
 | Dosya | İş |

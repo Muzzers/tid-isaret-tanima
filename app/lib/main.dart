@@ -15,12 +15,12 @@ class TidApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'TİD Tanıma',
-        debugShowCheckedModeBanner: false,
-        theme: _tema(Brightness.light),
-        darkTheme: _tema(Brightness.dark),
-        home: const AnaSayfa(),
-      );
+    title: 'TİD Deneme',
+    debugShowCheckedModeBanner: false,
+    theme: _tema(Brightness.light),
+    darkTheme: _tema(Brightness.dark),
+    home: const AnaSayfa(),
+  );
 }
 
 /// Uc ekran (tez onerisi Bolum 4): canli tanima, metin, desteklenen isaretler.
@@ -43,31 +43,38 @@ class _AnaSayfaState extends State<AnaSayfa> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        // Sekme degisince kamera gorunumu kapanir; kamera yalnizca Tani sekmesinde calisir.
-        body: switch (_sekme) {
-          0 => const TanimaEkrani(),
-          1 => const MetinEkrani(),
-          _ => const IsaretlerEkrani(),
-        },
-        bottomNavigationBar: ListenableBuilder(
-          listenable: durum,
-          builder: (_, _) => NavigationBar(
-            selectedIndex: _sekme,
-            onDestinationSelected: (i) => setState(() => _sekme = i),
-            destinations: [
-              const NavigationDestination(icon: Icon(Icons.videocam_outlined), selectedIcon: Icon(Icons.videocam), label: 'Tanı'),
-              NavigationDestination(
-                icon: Badge(
-                  isLabelVisible: durum.kelimeler.isNotEmpty,
-                  label: Text('${durum.kelimeler.length}'),
-                  child: const Icon(Icons.notes),
-                ),
-                label: 'Metin',
-              ),
-              const NavigationDestination(
-                  icon: Icon(Icons.menu_book_outlined), selectedIcon: Icon(Icons.menu_book), label: 'İşaretler'),
-            ],
+    // Sekme degisince kamera gorunumu kapanir; kamera yalnizca Tani sekmesinde calisir.
+    body: switch (_sekme) {
+      0 => const TanimaEkrani(),
+      1 => const MetinEkrani(),
+      _ => const IsaretlerEkrani(),
+    },
+    bottomNavigationBar: ListenableBuilder(
+      listenable: durum,
+      builder: (_, _) => NavigationBar(
+        selectedIndex: _sekme,
+        onDestinationSelected: (i) => setState(() => _sekme = i),
+        destinations: [
+          const NavigationDestination(
+            icon: Icon(Icons.videocam_outlined),
+            selectedIcon: Icon(Icons.videocam),
+            label: 'Tanı',
           ),
-        ),
-      );
+          NavigationDestination(
+            icon: Badge(
+              isLabelVisible: durum.parcalar.isNotEmpty,
+              label: Text('${durum.parcalar.length}'),
+              child: const Icon(Icons.notes),
+            ),
+            label: 'Metin',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.menu_book_outlined),
+            selectedIcon: Icon(Icons.menu_book),
+            label: 'İşaretler',
+          ),
+        ],
+      ),
+    ),
+  );
 }

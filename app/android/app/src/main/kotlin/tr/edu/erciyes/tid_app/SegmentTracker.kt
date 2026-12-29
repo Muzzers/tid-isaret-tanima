@@ -8,12 +8,15 @@ import kotlin.math.hypot
  *
  * Etkinlik: en az bir el, omuz ortasinin bir omuz genisligi altindan daha yukarida (isaret alani).
  * Etkinlik 2 ardisik karede baslarsa segment acilir (onceki 8 kare onden eklenir, egitim verisindeki
- * "hazir bekleme" karelerini taklit etmek icin); 600 ms etkinlik olmazsa veya 6 saniye dolarsa kapanir.
- * 12 kareden kisa segmentler atilir.
+ * "hazir bekleme" karelerini taklit etmek icin); 600 ms (cumle modunda 2,2 sn) etkinlik olmazsa veya 6 (25) saniye dolarsa kapanir.
+ * 8 kareden kisa segmentler atilir.
  */
 class SegmentTracker(private val onSegment: (List<SignClassifier.Sample>) -> Unit) {
     var inSegment = false
         private set
+
+    /** Cumle modunda isaretler arasindaki kisa duraklamalar kaydi bolmesin diye daha uzun beklenir. */
+    @Volatile var sentence = false
     private val pre = ArrayDeque<SignClassifier.Sample>()
     private val seg = ArrayList<SignClassifier.Sample>()
     private var activeRun = 0
@@ -38,7 +41,8 @@ class SegmentTracker(private val onSegment: (List<SignClassifier.Sample>) -> Uni
             if (active) lastActiveNs = nowNs
             val idleMs = (nowNs - lastActiveNs) / 1_000_000
             val lenS = (nowNs - segStartNs) / 1e9
-            if (idleMs >= END_GAP_MS || lenS >= MAX_SECONDS) finish(if (idleMs >= END_GAP_MS) "bosluk" else "max-sure")
+            val gap = if (sentence) SENTENCE_GAP_MS else END_GAP_MS
+            if (idleMs >= gap || lenS >= (if (sentence) SENTENCE_MAX_SECONDS else MAX_SECONDS)) finish(if (idleMs >= gap) "bosluk" else "max-sure")
         }
     }
 
@@ -54,7 +58,7 @@ class SegmentTracker(private val onSegment: (List<SignClassifier.Sample>) -> Uni
         val cy = (p[3] + p[5]) / 2 * s.h
         val sw = hypot((p[2] - p[4]) * s.w, (p[3] - p[5]) * s.h)
         if (sw < 1f) return false
-        return s.hands.any { h -> h != null && h[1] * s.h < cy + sw }  // landmark 0 = bilek
+        return s.hands.any { h -> h != null && h[1] * s.h < cy + sw * (if (sentence) SENTENCE_LIMIT else 1f) }  // landmark 0 = bilek
     }
 
     companion object {
@@ -62,6 +66,9 @@ class SegmentTracker(private val onSegment: (List<SignClassifier.Sample>) -> Uni
         const val START_RUN = 2
         const val END_GAP_MS = 600L
         const val MAX_SECONDS = 6.0
-        const val MIN_FRAMES = 12
+        const val MIN_FRAMES = 8
+        const val SENTENCE_GAP_MS = 2200L
+        const val SENTENCE_LIMIT = 0.8f  // val akislarinda cumle basi/sonu: 1,0 ile %87-98, 0,8 ile %97-100
+        const val SENTENCE_MAX_SECONDS = 25.0
     }
 }

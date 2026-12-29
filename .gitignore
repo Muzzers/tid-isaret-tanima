@@ -35,3 +35,11 @@ app/android/app/src/main/assets/selftest.bin
 /flutter/
 ml/.venv-convert/
 experiments/*_demo_*.json
+
+# cumle modeli ciktilari ve egitim paketi
+/.venv/
+/.venv-convert/
+cikti/
+loglar/
+/SONUC.md
+/SONUC.json
