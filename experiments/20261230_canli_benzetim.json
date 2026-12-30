@@ -1,0 +1,876 @@
+[
+ {
+  "bolum": "Kare hızı",
+  "kosul": "30 FPS (kayıtların kendisi)",
+  "uygulama": {
+   "kesmesiz": {
+    "ilk1": 92.97,
+    "ilk5": 98.96,
+    "aralik": [
+     92.1,
+     93.7
+    ],
+    "n": 3741
+   },
+   "kesmeli": {
+    "ilk1": 92.62,
+    "ilk5": 98.88,
+    "aralik": [
+     91.7,
+     93.4
+    ],
+    "n": 3741
+   }
+  },
+  "gece_canli": {
+   "kesmesiz": [
+    92.22,
+    92.19,
+    92.03
+   ],
+   "kesmeli": [
+    91.93,
+    92.01,
+    91.82
+   ]
+  },
+  "gece_temel": {
+   "kesmesiz": [
+    91.58,
+    92.01
+   ],
+   "kesmeli": [
+    91.26,
+    91.71
+   ]
+  }
+ },
+ {
+  "bolum": "Kare hızı",
+  "kosul": "15 FPS",
+  "uygulama": {
+   "kesmesiz": {
+    "ilk1": 92.62,
+    "ilk5": 98.85,
+    "aralik": [
+     91.7,
+     93.4
+    ],
+    "n": 3741
+   },
+   "kesmeli": {
+    "ilk1": 92.52,
+    "ilk5": 98.85,
+    "aralik": [
+     91.6,
+     93.3
+    ],
+    "n": 3741
+   }
+  },
+  "gece_canli": {
+   "kesmesiz": [
+    92.09,
+    91.95,
+    91.66
+   ],
+   "kesmeli": [
+    92.03,
+    91.95,
+    91.63
+   ]
+  },
+  "gece_temel": {
+   "kesmesiz": [
+    91.61,
+    92.19
+   ],
+   "kesmeli": [
+    91.58,
+    92.11
+   ]
+  }
+ },
+ {
+  "bolum": "Kare hızı",
+  "kosul": "10 FPS (telefondaki hız)",
+  "uygulama": {
+   "kesmesiz": {
+    "ilk1": 92.46,
+    "ilk5": 98.85,
+    "aralik": [
+     91.6,
+     93.3
+    ],
+    "n": 3741
+   },
+   "kesmeli": {
+    "ilk1": 92.44,
+    "ilk5": 98.85,
+    "aralik": [
+     91.5,
+     93.2
+    ],
+    "n": 3741
+   }
+  },
+  "gece_canli": {
+   "kesmesiz": [
+    91.53,
+    91.66,
+    91.29
+   ],
+   "kesmeli": [
+    91.5,
+    91.66,
+    91.23
+   ]
+  },
+  "gece_temel": {
+   "kesmesiz": [
+    91.5,
+    91.77
+   ],
+   "kesmeli": [
+    91.45,
+    91.74
+   ]
+  }
+ },
+ {
+  "bolum": "Kare hızı",
+  "kosul": "6 FPS",
+  "uygulama": {
+   "kesmesiz": {
+    "ilk1": 92.01,
+    "ilk5": 98.56,
+    "aralik": [
+     91.1,
+     92.8
+    ],
+    "n": 3741
+   },
+   "kesmeli": {
+    "ilk1": 92.01,
+    "ilk5": 98.56,
+    "aralik": [
+     91.1,
+     92.8
+    ],
+    "n": 3741
+   }
+  },
+  "gece_canli": {
+   "kesmesiz": [
+    90.91,
+    90.96,
+    90.62
+   ],
+   "kesmeli": [
+    90.91,
+    90.96,
+    90.62
+   ]
+  },
+  "gece_temel": {
+   "kesmesiz": [
+    90.64,
+    91.05
+   ],
+   "kesmeli": [
+    90.64,
+    91.05
+   ]
+  }
+ },
+ {
+  "bolum": "İşaretten önce ve sonra 1-3 sn bekleme",
+  "kosul": "eller yanda",
+  "uygulama": {
+   "kesmesiz": {
+    "ilk1": 81.72,
+    "ilk5": 95.59,
+    "aralik": [
+     80.4,
+     82.9
+    ],
+    "n": 3741
+   },
+   "kesmeli": {
+    "ilk1": 91.18,
+    "ilk5": 98.4,
+    "aralik": [
+     90.2,
+     92.0
+    ],
+    "n": 3741
+   }
+  },
+  "gece_canli": {
+   "kesmesiz": [
+    80.54,
+    80.89,
+    80.33
+   ],
+   "kesmeli": [
+    90.38,
+    91.05,
+    90.35
+   ]
+  },
+  "gece_temel": {
+   "kesmesiz": [
+    76.24,
+    77.68
+   ],
+   "kesmeli": [
+    89.57,
+    90.03
+   ]
+  }
+ },
+ {
+  "bolum": "İşaretten önce ve sonra 1-3 sn bekleme",
+  "kosul": "eller kucakta",
+  "uygulama": {
+   "kesmesiz": {
+    "ilk1": 78.21,
+    "ilk5": 94.12,
+    "aralik": [
+     76.9,
+     79.5
+    ],
+    "n": 3741
+   },
+   "kesmeli": {
+    "ilk1": 91.26,
+    "ilk5": 98.1,
+    "aralik": [
+     90.3,
+     92.1
+    ],
+    "n": 3741
+   }
+  },
+  "gece_canli": {
+   "kesmesiz": [
+    80.38,
+    79.31,
+    79.39
+   ],
+   "kesmeli": [
+    90.14,
+    90.7,
+    90.35
+   ]
+  },
+  "gece_temel": {
+   "kesmesiz": [
+    68.24,
+    70.33
+   ],
+   "kesmeli": [
+    88.88,
+    89.33
+   ]
+  }
+ },
+ {
+  "bolum": "İşaretten önce ve sonra 1-3 sn bekleme",
+  "kosul": "eller masada",
+  "uygulama": {
+   "kesmesiz": {
+    "ilk1": 72.79,
+    "ilk5": 91.39,
+    "aralik": [
+     71.3,
+     74.2
+    ],
+    "n": 3741
+   },
+   "kesmeli": {
+    "ilk1": 90.38,
+    "ilk5": 97.86,
+    "aralik": [
+     89.4,
+     91.3
+    ],
+    "n": 3741
+   }
+  },
+  "gece_canli": {
+   "kesmesiz": [
+    78.99,
+    77.65,
+    78.51
+   ],
+   "kesmeli": [
+    89.92,
+    90.46,
+    90.03
+   ]
+  },
+  "gece_temel": {
+   "kesmesiz": [
+    58.91,
+    61.16
+   ],
+   "kesmeli": [
+    87.86,
+    89.12
+   ]
+  }
+ },
+ {
+  "bolum": "İşaretten önce ve sonra 1-3 sn bekleme",
+  "kosul": "eller yüksek masada",
+  "uygulama": {
+   "kesmesiz": {
+    "ilk1": 63.65,
+    "ilk5": 87.52,
+    "aralik": [
+     62.1,
+     65.2
+    ],
+    "n": 3741
+   },
+   "kesmeli": {
+    "ilk1": 89.39,
+    "ilk5": 97.49,
+    "aralik": [
+     88.4,
+     90.3
+    ],
+    "n": 3741
+   }
+  },
+  "gece_canli": {
+   "kesmesiz": [
+    78.19,
+    75.43,
+    76.88
+   ],
+   "kesmeli": [
+    90.11,
+    90.35,
+    89.79
+   ]
+  },
+  "gece_temel": {
+   "kesmesiz": [
+    47.15,
+    50.57
+   ],
+   "kesmeli": [
+    85.81,
+    87.36
+   ]
+  }
+ },
+ {
+  "bolum": "Kameraya yakınlık (el kadrajdan çıkıyor)",
+  "kosul": "göbek hizasının altı görünmüyor",
+  "uygulama": {
+   "kesmesiz": {
+    "ilk1": 90.51,
+    "ilk5": 98.34,
+    "aralik": [
+     89.5,
+     91.4
+    ],
+    "n": 3741
+   },
+   "kesmeli": {
+    "ilk1": 90.48,
+    "ilk5": 98.34,
+    "aralik": [
+     89.5,
+     91.4
+    ],
+    "n": 3741
+   }
+  },
+  "gece_canli": {
+   "kesmesiz": [
+    91.95,
+    91.58,
+    91.15
+   ],
+   "kesmeli": [
+    91.95,
+    91.58,
+    91.15
+   ]
+  },
+  "gece_temel": {
+   "kesmesiz": [
+    89.82,
+    90.22
+   ],
+   "kesmeli": [
+    89.82,
+    90.19
+   ]
+  }
+ },
+ {
+  "bolum": "Kameraya yakınlık (el kadrajdan çıkıyor)",
+  "kosul": "göğüs altı görünmüyor",
+  "uygulama": {
+   "kesmesiz": {
+    "ilk1": 89.79,
+    "ilk5": 98.1,
+    "aralik": [
+     88.8,
+     90.7
+    ],
+    "n": 3741
+   },
+   "kesmeli": {
+    "ilk1": 89.79,
+    "ilk5": 98.1,
+    "aralik": [
+     88.8,
+     90.7
+    ],
+    "n": 3741
+   }
+  },
+  "gece_canli": {
+   "kesmesiz": [
+    91.29,
+    91.07,
+    90.64
+   ],
+   "kesmeli": [
+    91.29,
+    91.07,
+    90.64
+   ]
+  },
+  "gece_temel": {
+   "kesmesiz": [
+    89.17,
+    89.6
+   ],
+   "kesmeli": [
+    89.17,
+    89.6
+   ]
+  }
+ },
+ {
+  "bolum": "Kameraya yakınlık (el kadrajdan çıkıyor)",
+  "kosul": "yalnızca omuz çevresi görünüyor",
+  "uygulama": {
+   "kesmesiz": {
+    "ilk1": 86.13,
+    "ilk5": 96.69,
+    "aralik": [
+     85.0,
+     87.2
+    ],
+    "n": 3741
+   },
+   "kesmeli": {
+    "ilk1": 86.13,
+    "ilk5": 96.69,
+    "aralik": [
+     85.0,
+     87.2
+    ],
+    "n": 3741
+   }
+  },
+  "gece_canli": {
+   "kesmesiz": [
+    88.67,
+    87.84,
+    87.86
+   ],
+   "kesmeli": [
+    88.67,
+    87.84,
+    87.86
+   ]
+  },
+  "gece_temel": {
+   "kesmesiz": [
+    85.86,
+    85.78
+   ],
+   "kesmeli": [
+    85.86,
+    85.78
+   ]
+  }
+ },
+ {
+  "bolum": "Elin bulunamadığı kareler",
+  "kosul": "%10",
+  "uygulama": {
+   "kesmesiz": {
+    "ilk1": 92.17,
+    "ilk5": 98.72,
+    "aralik": [
+     91.3,
+     93.0
+    ],
+    "n": 3741
+   },
+   "kesmeli": {
+    "ilk1": 92.09,
+    "ilk5": 98.72,
+    "aralik": [
+     91.2,
+     92.9
+    ],
+    "n": 3741
+   }
+  },
+  "gece_canli": {
+   "kesmesiz": [
+    91.18,
+    91.42,
+    90.83
+   ],
+   "kesmeli": [
+    91.15,
+    91.42,
+    90.8
+   ]
+  },
+  "gece_temel": {
+   "kesmesiz": [
+    91.21,
+    91.31
+   ],
+   "kesmeli": [
+    91.13,
+    91.26
+   ]
+  }
+ },
+ {
+  "bolum": "Elin bulunamadığı kareler",
+  "kosul": "%25",
+  "uygulama": {
+   "kesmesiz": {
+    "ilk1": 91.61,
+    "ilk5": 98.77,
+    "aralik": [
+     90.7,
+     92.5
+    ],
+    "n": 3741
+   },
+   "kesmeli": {
+    "ilk1": 91.61,
+    "ilk5": 98.77,
+    "aralik": [
+     90.7,
+     92.5
+    ],
+    "n": 3741
+   }
+  },
+  "gece_canli": {
+   "kesmesiz": [
+    90.8,
+    90.99,
+    90.3
+   ],
+   "kesmeli": [
+    90.75,
+    90.96,
+    90.22
+   ]
+  },
+  "gece_temel": {
+   "kesmesiz": [
+    90.8,
+    90.86
+   ],
+   "kesmeli": [
+    90.8,
+    90.83
+   ]
+  }
+ },
+ {
+  "bolum": "Elin bulunamadığı kareler",
+  "kosul": "%40",
+  "uygulama": {
+   "kesmesiz": {
+    "ilk1": 90.3,
+    "ilk5": 98.48,
+    "aralik": [
+     89.3,
+     91.2
+    ],
+    "n": 3741
+   },
+   "kesmeli": {
+    "ilk1": 90.19,
+    "ilk5": 98.48,
+    "aralik": [
+     89.2,
+     91.1
+    ],
+    "n": 3741
+   }
+  },
+  "gece_canli": {
+   "kesmesiz": [
+    89.23,
+    89.47,
+    89.25
+   ],
+   "kesmeli": [
+    89.15,
+    89.41,
+    89.2
+   ]
+  },
+  "gece_temel": {
+   "kesmesiz": [
+    89.15,
+    89.31
+   ],
+   "kesmeli": [
+    89.09,
+    89.25
+   ]
+  }
+ },
+ {
+  "bolum": "Nokta titremesi (omuz genişliğine göre)",
+  "kosul": "%2",
+  "uygulama": {
+   "kesmesiz": {
+    "ilk1": 92.22,
+    "ilk5": 98.69,
+    "aralik": [
+     91.3,
+     93.0
+    ],
+    "n": 3741
+   },
+   "kesmeli": {
+    "ilk1": 92.22,
+    "ilk5": 98.69,
+    "aralik": [
+     91.3,
+     93.0
+    ],
+    "n": 3741
+   }
+  },
+  "gece_canli": {
+   "kesmesiz": [
+    91.29,
+    91.45,
+    91.02
+   ],
+   "kesmeli": [
+    91.26,
+    91.45,
+    90.96
+   ]
+  },
+  "gece_temel": {
+   "kesmesiz": [
+    91.31,
+    91.63
+   ],
+   "kesmeli": [
+    91.29,
+    91.63
+   ]
+  }
+ },
+ {
+  "bolum": "Nokta titremesi (omuz genişliğine göre)",
+  "kosul": "%5",
+  "uygulama": {
+   "kesmesiz": {
+    "ilk1": 91.18,
+    "ilk5": 98.58,
+    "aralik": [
+     90.2,
+     92.0
+    ],
+    "n": 3741
+   },
+   "kesmeli": {
+    "ilk1": 91.18,
+    "ilk5": 98.58,
+    "aralik": [
+     90.2,
+     92.0
+    ],
+    "n": 3741
+   }
+  },
+  "gece_canli": {
+   "kesmesiz": [
+    89.68,
+    90.48,
+    90.03
+   ],
+   "kesmeli": [
+    89.68,
+    90.48,
+    90.03
+   ]
+  },
+  "gece_temel": {
+   "kesmesiz": [
+    90.35,
+    90.22
+   ],
+   "kesmeli": [
+    90.35,
+    90.22
+   ]
+  }
+ },
+ {
+  "bolum": "Kaydın kesilmesi",
+  "kosul": "ilk %20 eksik",
+  "uygulama": {
+   "kesmesiz": {
+    "ilk1": 91.87,
+    "ilk5": 98.8,
+    "aralik": [
+     91.0,
+     92.7
+    ],
+    "n": 3741
+   },
+   "kesmeli": {
+    "ilk1": 91.87,
+    "ilk5": 98.8,
+    "aralik": [
+     91.0,
+     92.7
+    ],
+    "n": 3741
+   }
+  },
+  "gece_canli": {
+   "kesmesiz": [
+    91.29,
+    91.39,
+    91.07
+   ],
+   "kesmeli": [
+    91.29,
+    91.39,
+    91.07
+   ]
+  },
+  "gece_temel": {
+   "kesmesiz": [
+    90.75,
+    91.02
+   ],
+   "kesmeli": [
+    90.75,
+    91.02
+   ]
+  }
+ },
+ {
+  "bolum": "Kaydın kesilmesi",
+  "kosul": "son %20 eksik",
+  "uygulama": {
+   "kesmesiz": {
+    "ilk1": 91.95,
+    "ilk5": 98.66,
+    "aralik": [
+     91.0,
+     92.8
+    ],
+    "n": 3741
+   },
+   "kesmeli": {
+    "ilk1": 91.95,
+    "ilk5": 98.66,
+    "aralik": [
+     91.0,
+     92.8
+    ],
+    "n": 3741
+   }
+  },
+  "gece_canli": {
+   "kesmesiz": [
+    91.1,
+    91.66,
+    90.62
+   ],
+   "kesmeli": [
+    91.1,
+    91.66,
+    90.56
+   ]
+  },
+  "gece_temel": {
+   "kesmesiz": [
+    91.23,
+    91.1
+   ],
+   "kesmeli": [
+    91.21,
+    91.1
+   ]
+  }
+ },
+ {
+  "bolum": "Hepsi birlikte",
+  "kosul": "masada bekleme, %10 kayıp, %2 titreme",
+  "uygulama": {
+   "kesmesiz": {
+    "ilk1": 73.11,
+    "ilk5": 91.69,
+    "aralik": [
+     71.7,
+     74.5
+    ],
+    "n": 3741
+   },
+   "kesmeli": {
+    "ilk1": 89.74,
+    "ilk5": 97.89,
+    "aralik": [
+     88.7,
+     90.7
+    ],
+    "n": 3741
+   }
+  },
+  "gece_canli": {
+   "kesmesiz": [
+    78.43,
+    76.77,
+    77.28
+   ],
+   "kesmeli": [
+    89.47,
+    89.95,
+    88.8
+   ]
+  },
+  "gece_temel": {
+   "kesmesiz": [
+    56.62,
+    59.96
+   ],
+   "kesmeli": [
+    86.53,
+    87.54
+   ]
+  }
+ }
+]
