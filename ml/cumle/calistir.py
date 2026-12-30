@@ -16,10 +16,11 @@ from pathlib import Path
 
 K = Path(__file__).resolve().parents[2]
 B = K / "ml" / "cumle"
-# son2_s0'in ayarlari. val egitime dahildir: val yuzdeleri basari olcusu DEGILDIR, yalnizca test kullanilir
+# Uygulamadaki modelin (son2_s0) ayarlari + --canli (masada bekleyen eller, kadrajdan cikan el).
+# val egitime dahildir: val yuzdeleri basari olcusu DEGILDIR, yalnizca test kullanilir.
 TARIF = (
     "--ek --d 384 --katman 4 --lr 5e-4 --mixup 0.2 --epochs 45 --sozluk tam --sozluk_kat 8 "
-    "--red 2 --akis_n 40000 --oov yari --val_dahil"
+    "--red 2 --akis_n 40000 --oov yari --val_dahil --canli"
 ).split()
 ONBELLEK = [
     ("onbellek.py", ["train", "val", "test", "sozluk"], ["train", "val", "test", "sozluk"]),
@@ -104,7 +105,7 @@ def veri():
 def egit(tohumlar, hizli):
     for d in ("checkpoints", "loglar"):
         (K / d).mkdir(exist_ok=True)
-    for ad, ek in ([("deneme", ["--epochs", "1"])] if hizli else [(f"cumle_s{s}", ["--seed", s]) for s in tohumlar]):
+    for ad, ek in ([("deneme", ["--epochs", "1"])] if hizli else [(f"canli_s{s}", ["--seed", s]) for s in tohumlar]):
         if not hizli and (K / "checkpoints" / f"{ad}.pt").exists():
             print(ad, "zaten bitmis, atlandi")
             continue
@@ -118,10 +119,12 @@ def egit(tohumlar, hizli):
 
 
 def test(adlar):
-    adlar = adlar or sorted(p.stem for p in (K / "checkpoints").glob("cumle_s*.pt"))
+    adlar = adlar or sorted(p.stem for p in (K / "checkpoints").glob("canli_s*.pt"))
     if not adlar:
-        sys.exit("HATA: checkpoints/ altinda cumle_s*.pt yok, once egitim")
-    if not (K / "cikti/son_bilgi.pkl").exists() and kos("son_test.py", "hazirla", "test"):
+        sys.exit("HATA: checkpoints/ altinda canli_s*.pt yok, once egitim")
+    bilgi, kalip = K / "cikti/son_bilgi.pkl", K / "ml/kaliplar.json"
+    eski = not bilgi.exists() or bilgi.stat().st_mtime < kalip.stat().st_mtime  # cumle listesi degistiyse yeniden
+    if eski and kos("son_test.py", "hazirla", "test"):
         sys.exit("HATA: test verisi hazirlanamadi")
     if kos("son_test.py", "torch", *adlar) or kos("son_test.py", "olc", "test", "-2.8", *adlar):
         sys.exit("HATA: test yarida kaldi")
@@ -130,7 +133,7 @@ def test(adlar):
 def paketle():
     f = [
         x
-        for d in ("SONUC.md", "SONUC.json", "checkpoints/cumle_s*.pt", "loglar/*", "cikti/*_int8.tflite")
+        for d in ("SONUC.md", "SONUC.json", "checkpoints/canli_s*.pt", "loglar/*", "cikti/*_int8.tflite")
         for x in sorted(K.glob(d))
     ]
     if not (K / "SONUC.md").exists() or not any(x.suffix == ".pt" for x in f):

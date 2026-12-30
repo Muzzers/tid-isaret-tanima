@@ -19,7 +19,7 @@ Zip'i kısa bir yola çıkarın (ör. `D:\TID_Paket`), OneDrive'a çıkarmayın.
 | `3_HIZLI_DENEME.bat` | 1 epoch'luk deneme; amaç hatasız bitmesi | yaklaşık 1 dk |
 | `4_EGITIM.bat` | Asıl eğitim: aynı tarif, 3 farklı başlangıç (tohum) | model başına yaklaşık 20 dk |
 | `5_TEST.bat` | Modelleri test eder, `SONUC.md` yazar | ilk seferde yaklaşık 3 dk |
-| `6_TELEFONA_CEVIR.bat` | `cikti\cumle_s0_int8.tflite` üretir (TensorFlow indirir) | birkaç dk |
+| `6_TELEFONA_CEVIR.bat` | `cikti\canli_s0_int8.tflite` üretir (TensorFlow indirir) | birkaç dk |
 | `7_SONUCLARI_PAKETLE.bat` | `SONUCLAR.zip` oluşturur, Ahmet'e bunu gönderin | |
 
 Eğitim sırasında bilgisayar uykuya geçmesin. Yarıda kalırsa aynı dosyayı yeniden açın: biten modeller atlanır,
@@ -43,7 +43,7 @@ Ayar denemesi örneği (PowerShell, bu klasörde):
 
 ## Yeni modeli uygulamaya koymak
 
-`cikti\cumle_s0_int8.tflite` dosyasını uygulama kodunda `app/android/app/src/main/assets/sign_model.tflite` üzerine
+`cikti\canli_s0_int8.tflite` dosyasını uygulama kodunda `app/android/app/src/main/assets/sign_model.tflite` üzerine
 kopyalayıp uygulamayı yeniden derleyin.
 
 ## Hazır model
