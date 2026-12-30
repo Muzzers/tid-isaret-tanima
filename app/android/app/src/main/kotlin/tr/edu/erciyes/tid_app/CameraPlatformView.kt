@@ -1,6 +1,10 @@
 package tr.edu.erciyes.tid_app
 
 import android.content.Context
+import android.hardware.display.DisplayManager
+import android.os.Handler
+import android.os.Looper
+import android.view.Display
 import android.view.View
 import android.widget.FrameLayout
 import androidx.camera.core.CameraSelector
@@ -52,6 +56,13 @@ class CameraPlatformView(
     private var front = false
     private var prev: Preview? = null
     private var analysis: ImageAnalysis? = null
+    private val ekranlar = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+    /** Cihaz cevrilince ekran yeniden acilmiyor (manifest configChanges); kameraya yeni yon bildirilmezse modele yan ya da ters goruntu gider. */
+    private val yonDinleyici = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(id: Int) {}
+        override fun onDisplayRemoved(id: Int) {}
+        override fun onDisplayChanged(id: Int) { if (id == Display.DEFAULT_DISPLAY) yonuBildir() }
+    }
     private var lastReport = System.nanoTime()
     private var frames = 0
     private var inferSum = 0L
@@ -61,6 +72,7 @@ class CameraPlatformView(
     private var poseRuns = 0
 
     init {
+        ekranlar.registerDisplayListener(yonDinleyici, Handler(Looper.getMainLooper()))
         root.addView(preview, FrameLayout.LayoutParams(-1, -1))
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
         val future = ProcessCameraProvider.getInstance(context)
@@ -266,8 +278,15 @@ class CameraPlatformView(
         }
     }
 
+    private fun yonuBildir() {
+        val yon = ekranlar.getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: return
+        prev?.targetRotation = yon
+        analysis?.targetRotation = yon
+    }
+
     private fun bind() {
         val p = provider ?: return
+        yonuBildir()
         fun kameraVar(c: CameraSelector) = try { p.hasCamera(c) } catch (e: Exception) { false }
         val istenen = if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
         val diger = if (front) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
@@ -304,6 +323,7 @@ class CameraPlatformView(
     override fun getView(): View = root
 
     override fun dispose() {
+        ekranlar.unregisterDisplayListener(yonDinleyici)
         provider?.unbindAll()
         // classifyExec analiz yurutucusunun icinden kapatilir: o an islenen kare bir segment bitirirse
         // gorevi kapanmis yurutucuye verip RejectedExecutionException ile cokmesin.
