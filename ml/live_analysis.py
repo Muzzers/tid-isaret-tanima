@@ -25,10 +25,8 @@ from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
-import torch
 
 from features import ROOT, beklemeyi_kes, el_gorunen_kisim, fix_length, load_sign_names, normalize, to_vec
-from models import load_checkpoint
 
 
 def kayit_oku(path):
@@ -76,6 +74,10 @@ def ozellikler(d, genislik):
 def olasiliklar(name, vecs):
     """[N, 226] olasilik ve sinif numaralari. Uygulamadaki modelin 227. ciktisi "tek bir isaret degil"dir."""
     if name != "uygulama":
+        import torch
+
+        from models import load_checkpoint
+
         model, ck = load_checkpoint(name)
         with torch.no_grad():
             return model(torch.tensor(vecs)).softmax(1).numpy(), np.array(ck["classes"])
@@ -156,11 +158,19 @@ def main():
     if yanlis:
         print("\nYanlislar (hedef -> tahmin):", ", ".join(f"{h}->{t}" for h, t in yanlis[:30]))
 
+    # Kare hizi: kayit sirasinda eller gorundugu icin uygulamadaki gercek kullanim hizidir
+    hizlar = [(len(r["kareler"]) - 1) * 1000 / r["sure_ms"] for _, r, _ in kayitlar if r.get("sure_ms")]
+    if hizlar:
+        print(f"\nKare hizi: medyan {np.median(hizlar):.1f} FPS ({min(hizlar):.1f}-{max(hizlar):.1f}, {len(hizlar)} kayit)")
+
     # AUTSL ile karsilastirma
+    etiketler = ROOT / "data" / "archive (1)" / "test_labels.csv"
+    if not etiketler.exists():
+        raise SystemExit(f"\nAUTSL karsilastirmasi atlandi: {etiketler} yok.")
     canli = [ozellikler(d, r["w"]) for _, r, d in kayitlar]
     rng = np.random.default_rng(0)
     autsl = []
-    labels = list(csv.reader(open(ROOT / "data" / "archive (1)" / "test_labels.csv")))
+    labels = list(csv.reader(open(etiketler)))
     for name, _ in [labels[i] for i in rng.choice(len(labels), min(a.autsl, len(labels)), replace=False)]:
         f = ROOT / "data" / "keypoints" / "test" / f"{name}.npz"
         if f.exists():

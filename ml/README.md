@@ -16,8 +16,9 @@ Yeni model ve cümle modu: [cumle/README.md](cumle/README.md). Aşağısı main'
 | `calibrate_threshold.py`, `tune_segmentation.py` | güven eşiği ve segment kuralları |
 | `export_weights.py`, `convert_tflite.py` | LiteRT dönüşümü (BiGRU) |
 | `export_selftest.py` | telefon öz-testi verisi; uygulamadaki modelle üretilir (`ml/.venv-convert`) |
-| `convert_cnn_transformer.py` | 1B-CNN + Transformer'ın LiteRT dönüşümü (uygulamadaki model) |
+| `convert_cnn_transformer.py` | 1B-CNN + Transformer'ın LiteRT dönüşümü (Kasım modeli; güncel model: `cumle/tflite_cevir.py`) |
 | `export_reference.py` | uygulamadaki işaret listesi için her kelimenin örnek hareketi |
+| `canli_benzetim.py` | canlı kullanım benzetimi ([sonuçlar](../docs/CANLI_BENZETIM.md)) |
 | `live_analysis.py` | gönüllü testi kayıtlarını inceleme, AUTSL ile karşılaştırma |
 
 ## Ortam (Python 3.12)

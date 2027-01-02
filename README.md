@@ -6,17 +6,18 @@ uygulaması. Erciyes Üniversitesi Bilgisayar Mühendisliği bitirme projesi.
 MediaPipe her karede el ve gövde noktalarını çıkarır, küçük bir 1B-CNN + Transformer modeli bu noktalardan 226
 kelimeden birini bulur. Cümle modunda art arda yapılan işaretler hazır kalıplarla kısa Türkçe cümlelere çevrilir.
 
-## Durum (29 Aralık 2026)
+## Durum (2 Ocak 2027)
 
 | Hedef | Ölçülen | |
 |---|---|---|
 | AUTSL test doğruluğu ≥ %85 | %92,97 (3.741 video, eğitimde olmayan 6 kişi) | sağlandı |
 | Model ≤ 10 MB | 6,06 MB | sağlandı |
-| Hız ≥ 15 FPS | 9-11 FPS | sağlanmadı |
-| Gönüllü testi ≥ %75 | ilk denemede 10 işaretten 1'i (tek kişi) | sağlanmadı |
-| Uçak modu | denenmedi | bekliyor |
+| Hız ≥ 15 FPS | Redmi Pad Pro: el yokken 14-23, iki elde 10-11 FPS; Redmi Note 10 Pro: ~9 FPS | kısmen |
+| Gönüllü testi ≥ %75 | ilk denemede 10 işaretten 1'i (tek kişi, eski sürüm); son sürümle ölçülmedi | bekliyor |
+| Uçak modu | internet izni yok; denenmedi | bekliyor |
 
-Kayıtlı videodaki sonuç canlı kullanıma henüz yansımıyor; en büyük açık iş bu.
+Son sürümde eller masada beklerken oluşan kayıp büyük ölçüde giderildi, ama bu yalnızca benzetimle ölçüldü:
+[docs/CANLI_BENZETIM.md](docs/CANLI_BENZETIM.md).
 
 ## Klasörler
 
@@ -26,7 +27,7 @@ Kayıtlı videodaki sonuç canlı kullanıma henüz yansımıyor; en büyük aç
 | `ml/` | nokta çıkarımı, ilk modeller, analiz betikleri ([açıklama](ml/README.md)) |
 | `ml/cumle/` | uygulamadaki modelin eğitimi ve cümle çözücü ([açıklama](ml/cumle/README.md)) |
 | `experiments/` | Ekim ve Kasım deney kayıtları |
-| `docs/` | [kurulum](docs/KURULUM.md), [veri notları](docs/data.md), [Ekim devir notu](docs/DURUM.md) |
+| `docs/` | [kurulum](docs/KURULUM.md), [veri notları](docs/data.md), [güncel durum](docs/DURUM.md), [canlı kullanım benzetimi](docs/CANLI_BENZETIM.md) |
 
 ## Uygulamayı derlemek
 
