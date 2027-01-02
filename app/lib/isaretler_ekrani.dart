@@ -26,9 +26,9 @@ class _IsaretlerEkraniState extends State<IsaretlerEkrani> {
     children: const [
       Text(
         'Telefon kamerasından Türk İşaret Dili kelimelerini tanıyıp yazıya çeviren, internetsiz çalışan '
-        'uygulama (arayüz denemesi). Erciyes Üniversitesi Bilgisayar Mühendisliği bitirme projesi.\n\n'
-        'El ve gövde noktaları MediaPipe ile çıkarılır, 1B-CNN + Transformer modeli (LiteRT, int8, 6,1 MB, ayna görüntüsüne dayanıklı) AUTSL veri setindeki '
-        '226 işareti tanır. Kamera görüntüsü cihazdan çıkmaz.',
+        'uygulama. Erciyes Üniversitesi Bilgisayar Mühendisliği bitirme projesi.\n\n'
+        'El ve gövde noktaları MediaPipe ile çıkarılır, 1B-CNN + Transformer modeli (LiteRT, 6,1 MB) '
+        'AUTSL veri setindeki 226 işareti tanır. Cümle modu yalnızca hazır kalıplardaki cümleleri kurar. Kamera görüntüsü cihazdan çıkmaz.',
       ),
     ],
   );

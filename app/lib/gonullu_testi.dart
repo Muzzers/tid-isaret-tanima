@@ -107,14 +107,20 @@ class _GonulluTestiState extends State<GonulluTesti> {
       _kayitta = false;
       _bekliyor = true;
     });
-    final r = await kontrol.invokeMethod<Map>('record', false);
+    Map? r;
+    try {
+      r = await kontrol.invokeMethod<Map>('record', false);
+    } catch (e) {
+      r = {'error': 'Kayıt işlenemedi, yeniden deneyin.'}; // dugme kilitli kalmasin
+    }
     if (!mounted) return;
     setState(() {
       _bekliyor = false;
-      if (r == null || r['error'] != null) {
+      final top = r?['top'] as List?;
+      if (top == null) {
         _hata = '${r?['error'] ?? 'Kayıt alınamadı'}';
       } else {
-        _son = (r['top'] as List).map((e) => Tahmin(e as Map)).toList();
+        _son = top.map((e) => Tahmin(e as Map)).toList();
         _ilk ??= _son;
         _deneme++;
       }

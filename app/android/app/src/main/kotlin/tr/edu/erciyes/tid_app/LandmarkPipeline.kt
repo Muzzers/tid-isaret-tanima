@@ -88,9 +88,13 @@ class LandmarkPipeline(private val context: Context, val mode: Int) {
     }
 
     private fun toUpright(image: ImageProxy): Bitmap {
-        val bmp = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888)
-        image.planes[0].buffer.rewind()
-        bmp.copyPixelsFromBuffer(image.planes[0].buffer)
+        val duzlem = image.planes[0]
+        // Bazi cihazlarda satir sonlarinda dolgu olur; dogrudan kopyalanirsa goruntu kayar
+        val bmp = if (duzlem.rowStride != image.width * duzlem.pixelStride) image.toBitmap() else
+            Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888).also {
+                duzlem.buffer.rewind()
+                it.copyPixelsFromBuffer(duzlem.buffer)
+            }
         val rot = image.imageInfo.rotationDegrees
         return if (rot == 0) bmp else
             Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, Matrix().apply { postRotate(rot.toFloat()) }, true)

@@ -54,6 +54,7 @@ class CameraPlatformView(
     private var pipeline: LandmarkPipeline? = null
     private var provider: ProcessCameraProvider? = null
     private var front = false
+    private var kapandi = false  // ana is parcacigindan okunur ve yazilir
     private var prev: Preview? = null
     private var analysis: ImageAnalysis? = null
     private val ekranlar = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
@@ -77,6 +78,8 @@ class CameraPlatformView(
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener({
+            // Kamera hazir olmadan ekrandan cikildiysa baglanmaz; yoksa kapanmis ekran kamerayi acik tutar
+            if (kapandi) return@addListener
             provider = future.get()
             prev = Preview.Builder().build().also { it.setSurfaceProvider(preview.surfaceProvider) }
             analysis = ImageAnalysis.Builder()
@@ -263,6 +266,7 @@ class CameraPlatformView(
                 val js = org.json.JSONObject()
                 info.forEach { (k, v) -> js.put(k.toString(), org.json.JSONObject.wrap(v)) }
                 js.put("w", frames[0].w); js.put("h", frames[0].h); js.put("on_kamera", front)
+                js.put("sure_ms", (frames.last().ns - frames[0].ns) / 1_000_000)  // el gorunurken gercek kare hizi bundan cikar
                 val arr = org.json.JSONArray()
                 for (fr in frames) {
                     val o = org.json.JSONObject()
@@ -286,6 +290,7 @@ class CameraPlatformView(
 
     private fun bind() {
         val p = provider ?: return
+        if (kapandi) return
         yonuBildir()
         fun kameraVar(c: CameraSelector) = try { p.hasCamera(c) } catch (e: Exception) { false }
         val istenen = if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
@@ -323,8 +328,10 @@ class CameraPlatformView(
     override fun getView(): View = root
 
     override fun dispose() {
+        kapandi = true
         ekranlar.unregisterDisplayListener(yonDinleyici)
-        provider?.unbindAll()
+        // unbindAll, o sirada acilan yeni kamera ekranini da kapatirdi
+        provider?.let { p -> prev?.let { p.unbind(it) }; analysis?.let { p.unbind(it) } }
         // classifyExec analiz yurutucusunun icinden kapatilir: o an islenen kare bir segment bitirirse
         // gorevi kapanmis yurutucuye verip RejectedExecutionException ile cokmesin.
         executor.execute {
